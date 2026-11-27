@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f4f7f6;
+  --paper: #ffffff;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #e2e8f0;
+  --brand: #0f766e;
+  --brand-hover: #0c5f59;
+  --brand-dark: #0b7a6b;
+  --brand-bright: #16b88a;
+  --brand-soft: #e7f7f4;
+  --accent: #e36b5a;
+  --accent-soft: #fdece8;
+  --success: #15803d;
+  --success-soft: #ecfdf3;
+  --warning: #b45309;
+  --warning-soft: #fff7ed;
+  --danger: #b42318;
+  --danger-solid: #b42318;
+  --danger-soft: #fef3f2;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px rgb(15 23 42 / 0.06);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0b1220;
+  --paper: #111827;
+  --ink: #f8fafc;
+  --muted: #cbd5e1;
+  --line: #334155;
+  --brand: #0f766e;
+  --brand-hover: #0c5f59;
+  --brand-dark: #5eead4;
+  --brand-bright: #2dd4bf;
+  --brand-soft: #134e4a;
+  --accent: #fb7185;
+  --accent-soft: #4c1d24;
+  --success: #4ade80;
+  --success-soft: #14532d;
+  --warning: #fbbf24;
+  --warning-soft: #451a03;
+  --danger: #fca5a5;
+  --danger-solid: #b42318;
+  --danger-soft: #450a0a;
+  --info: #93c5fd;
+  --info-soft: #1e3a8a;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dark .bg-white {
+  background-color: var(--paper);
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 50;
+  border-radius: 12px;
+  background: var(--brand-dark);
+  color: white;
+  padding: 0.75rem 1rem;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+input,
+select,
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.clinic-mesh {
+  background:
+    radial-gradient(circle at 15% 20%, rgb(15 157 138 / 0.45), transparent 32%),
+    radial-gradient(circle at 85% 10%, rgb(227 107 90 / 0.28), transparent 28%),
+    radial-gradient(circle at 70% 80%, rgb(22 184 138 / 0.35), transparent 36%),
+    linear-gradient(160deg, #0b3d36, #0f172a 55%, #134e4a);
+}
+
+.auth-overlay {
+  background: linear-gradient(160deg, rgb(11 61 54 / 0.62), rgb(15 23 42 / 0.55) 48%, rgb(6 78 59 / 0.66));
+}
+
+.glass {
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.glass-bar {
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
+  backdrop-filter: blur(16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

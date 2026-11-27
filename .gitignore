@@ -1,26 +1,19 @@
-# Angular specific
-/dist/
-/out-tsc/
-/tmp/
-/coverage/
-/e2e/test-output/
-/.angular/
-.angular/
-
-# Node modules and dependency files
-/node_modules/
-
-# Environment files
-/.env
-
-# Angular CLI and build artefacts
-/.angular-cli.json
-/.ng/
-
-# TypeScript cache
+node_modules/
+dist/
+.next/
+coverage/
 *.tsbuildinfo
-
-# Logs
+.env
+.env.local
+.storage/
+backups/
+playwright-report/
+test-results/
+blob-report/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.DS_Store
+*.log
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal

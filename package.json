@@ -1,0 +1,27 @@
+{
+  "name": "tirh-eclinic",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "infra": "docker compose up -d postgres",
+    "build": "npm run build -w @eclinic/shared && npm run build -w @eclinic/api && npm run build -w @eclinic/web",
+    "dev": "node scripts/ensure-infra.mjs && npm run build -w @eclinic/shared && concurrently -n shared,api,web -c green,blue,magenta \"npm run dev -w @eclinic/shared\" \"npm run start:dev -w @eclinic/api\" \"npm run dev -w @eclinic/web\"",
+    "lint": "npm run lint -w @eclinic/api && npm run lint -w @eclinic/web",
+    "typecheck": "npm run typecheck -w @eclinic/shared && npm run typecheck -w @eclinic/api && npm run typecheck -w @eclinic/web",
+    "test": "node scripts/ensure-infra.mjs && npm run build -w @eclinic/shared && npm run test -w @eclinic/api",
+    "test:browser": "node scripts/ensure-infra.mjs && npm run build -w @eclinic/shared && npm run build -w @eclinic/api && playwright test",
+    "seed": "npm run build -w @eclinic/shared && npm run seed -w @eclinic/api",
+    "db:migrate": "npm run prisma:migrate -w @eclinic/api"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

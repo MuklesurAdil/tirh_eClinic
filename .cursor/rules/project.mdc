@@ -1,0 +1,64 @@
+---
+description: E-Clinic platform master context for TIRH — stack, roles, domain rules, and working style
+alwaysApply: true
+---
+
+# E-Clinic (TIRH)
+
+Senior full-stack work on a multi-tenant clinic and teleconsultation platform for The Institute of Real Homoeopathy, India. Product scope is `docs/E-Clinic-Platform-PRD.md` (FR-01 through FR-43). Build in small reviewable steps. Do not invent features outside the current phase.
+
+Confirmed decisions (they override the unchecked questions at the end of the PRD): Admin is one global role; one doctor can own many clinics; responsive web first, mobile apps later on the same API; consultation fee is set per clinic by the doctor; homoeopathy case-taking forms are in the EMR; SMS, video, and payment stay behind provider interfaces until a vendor is chosen. Passwords use Argon2. Build order follows the phase prompts, not the PRD phase table when they differ. P2 items (FR-09, FR-20, FR-21, FR-24, FR-34, FR-37 through FR-40) are out of scope until a later phase.
+
+## Tech stack
+
+- Monorepo: `apps/web` (Next.js, TypeScript, Tailwind), `apps/api` (NestJS, TypeScript), `packages/shared` (types, zod schemas, permission constants).
+- Database: Supabase (Postgres). ORM: Prisma.
+- Auth: JWT access token (15 min) + rotating refresh token stored hashed. Passwords hashed with Argon2.
+- API: REST + OpenAPI (Swagger). Validate every endpoint with zod or class-validator.
+- Tests: Jest (API unit and e2e against a test database), Playwright for key web flows.
+- Local run: `docker compose up` (Postgres, API, web).
+- SMS, video, and payment are provider interfaces with mock implementations only. Never hard-code a vendor.
+
+## Roles (exactly five)
+
+`SUPER_ADMIN`, `ADMIN`, `DOCTOR`, `STAFF`, `PATIENT`.
+
+## Account creation (enforce on the server)
+
+1. `SUPER_ADMIN` is seeded by script only. Never created through the API.
+2. `SUPER_ADMIN` can create `ADMIN` and `DOCTOR`.
+3. `ADMIN` can create `DOCTOR`, not other Admins.
+4. `DOCTOR` can create `STAFF` only with permission `CAN_CREATE_STAFF` granted by Admin or Super Admin. Otherwise UI hides the option and API returns 403.
+5. `STAFF` belong to exactly one clinic of the creating doctor and never see other clinics' data.
+6. `PATIENT` accounts are created only by self-registration.
+
+## Domain rules
+
+- `ADMIN` is one global role: all clinics, clinical records read-only, every clinical view written to the audit log.
+- One doctor can own many clinics. Every clinical and billing table has `clinicId`. Every query is filtered by the caller's allowed clinics (central guard or Prisma middleware, not ad hoc).
+- Doctor sets a fixed consultation fee per clinic in Settings; billing applies it when a consultation invoice is created.
+- EMR includes homoeopathy case-taking forms as configurable templates (form builder: sections and fields as JSON schema).
+- Patient login: mobile + password, or mobile + OTP. OTP is 6 digits, valid 5 minutes, max 3 resends per hour, stored hashed in Postgres. Lock account 15 minutes after 5 failed password attempts. Forgot password = OTP verify, then new password, which revokes all other sessions.
+- Patients can add dependents under one mobile number; each dependent has a separate medical record.
+- Doctor, staff, and admin get a temporary password and must change it at first login. Idle session timeout is 15 minutes for these roles.
+
+## Non-negotiables
+
+- Server-side RBAC: one permission map in `packages/shared` and one guard. Never trust the client.
+- Append-only `AuditLog` for every login, logout, create, update, delete, and every view of a patient record: who, what, clinic, when, IP.
+- Never log passwords, OTPs, tokens, or full medical notes.
+- Encrypt sensitive columns where practical. Force HTTPS in production config. Rate-limit auth and OTP endpoints.
+- DPDP Act 2023 intent: capture patient consent at registration and store it with a timestamp. Telemedicine prescriptions record the doctor's registration number.
+- Web first (responsive, mobile friendly). All business logic in the API so later Android/iOS apps can reuse it.
+- English UI now. All user-facing strings in i18n files so Bengali or Hindi can be added later.
+
+## Working style
+
+- Phases are implemented one at a time. Before coding a phase, list files to create or change, then implement without waiting for approval.
+- After each phase: lint, type-check, and tests; fix failures; short summary plus anything left undone.
+- Seed: one Super Admin, one Admin, two doctors (one owning two clinics), staff, and three patients.
+- P2 (do not build): pharmacy/inventory, lab orders, WhatsApp and email campaigns, waitlist, group and recurring appointments, expense tracking, native mobile apps.
+
+## Single-feature template
+
+Update Prisma schema and migration, API endpoints with RBAC guards and audit logging, web screens, and tests. Do not change unrelated modules or add vendor-specific code. Finish with lint, type-check, tests, and a summary.

@@ -1,0 +1,828 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  DOCTOR
+  STAFF
+  PATIENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+  RESET_PASSWORD
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CANCELLED
+}
+
+enum QueueStatus {
+  WAITING
+  IN_CONSULTATION
+  DONE
+  SKIPPED
+}
+
+enum RecordKind {
+  SELF
+  DEPENDENT
+}
+
+enum Relationship {
+  SPOUSE
+  CHILD
+  PARENT
+  SIBLING
+  OTHER
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum AttachmentKind {
+  REPORT
+  PRESCRIPTION
+  XRAY
+  IMAGE
+  REFERRAL
+  CONSENT
+  OTHER
+}
+
+enum AttachmentStatus {
+  PENDING
+  READY
+}
+
+enum ConsultationStatus {
+  WAITING
+  IN_PROGRESS
+  ENDED
+  CANCELLED
+}
+
+enum PaymentMode {
+  CASH
+  CARD
+  UPI
+  ONLINE
+}
+
+enum InvoiceStatus {
+  OPEN
+  PARTIAL
+  PAID
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  ISSUED
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  roleId              String
+  role                Role      @relation(fields: [roleId], references: [id])
+  name                String
+  email               String?   @unique
+  mobile              String?   @unique
+  passwordHash        String
+  dateOfBirth         DateTime? @db.Date
+  ageYears            Int?
+  gender              Gender?
+  addressEncrypted    String?
+  mustChangePassword  Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  isActive            Boolean   @default(true)
+  /// Homoeopathy / medical registration number. Snapshotted onto every prescription.
+  registrationNumber  String?
+  createdById         String?
+  createdBy           User?     @relation("UserCreatedBy", fields: [createdById], references: [id])
+  createdUsers        User[]    @relation("UserCreatedBy")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  ownedClinics   Clinic[]         @relation("ClinicOwner")
+  clinicsCreated Clinic[]         @relation("ClinicCreatedBy")
+  memberships    ClinicMember[]
+  permissions    UserPermission[] @relation("PermissionSubject")
+  grantsIssued   UserPermission[] @relation("PermissionGrantor")
+  sessions       Session[]
+  consents       Consent[]
+  auditLogs      AuditLog[]
+
+  availabilityWindows DoctorAvailability[] @relation("DoctorAvailability")
+  doctorAppointments  Appointment[]        @relation("AppointmentDoctor")
+  patientAppointments Appointment[]        @relation("AppointmentPatient")
+  queueTokens         QueueToken[]         @relation("QueuePatient")
+
+  accountRecords     PatientRecord[]      @relation("RecordAccount")
+  visitsAsDoctor     Visit[]              @relation("VisitDoctor")
+  vitalsRecorded     Vital[]              @relation("VitalRecordedBy")
+  allergiesRecorded  Allergy[]            @relation("AllergyRecordedBy")
+  attachmentsSent    Attachment[]         @relation("AttachmentUploader")
+  caseFormTemplates  CaseFormTemplate[]   @relation("TemplateCreatedBy")
+  caseFormsSubmitted CaseFormSubmission[] @relation("SubmissionBy")
+
+  consultationsAsDoctor  Consultation[]           @relation("ConsultationDoctor")
+  consultationsAsPatient Consultation[]           @relation("ConsultationPatient")
+  consultMessages        ConsultationMessage[]    @relation("ConsultMessageSender")
+  prescriptionsWritten   Prescription[]           @relation("PrescriptionDoctor")
+  favouriteMedicines     DoctorFavouriteMedicine[] @relation("FavouriteOwner")
+  patientImportsCreated  PatientImport[]           @relation("PatientImportCreatedBy")
+  importedPatientsCreated ImportedPatient[]        @relation("ImportedPatientCreatedBy")
+  importedPatientLinks   ImportedPatient[]         @relation("ImportedPatientAccount")
+
+  invoicesAsPatient Invoice[] @relation("InvoicePatient")
+  invoicesAsDoctor  Invoice[] @relation("InvoiceDoctor")
+  invoicesCreated   Invoice[] @relation("InvoiceCreatedBy")
+  paymentsReceived  Payment[] @relation("PaymentReceivedBy")
+
+  @@index([roleId])
+  @@index([createdById])
+  @@map("users")
+}
+
+model Clinic {
+  id          String         @id @default(cuid())
+  name        String
+  ownerId     String
+  owner       User           @relation("ClinicOwner", fields: [ownerId], references: [id])
+  createdById String?
+  createdBy   User?          @relation("ClinicCreatedBy", fields: [createdById], references: [id])
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  members     ClinicMember[]
+
+  address              String?
+  specialities         String[] @default([])
+  /// Display opening hours: [{ weekday, open: "HH:MM", close: "HH:MM" }] in Asia/Kolkata.
+  timings              Json?
+  logoUrl              String?
+  /// Fixed consultation fee in paise, set by the owning doctor. Copied onto each invoice.
+  consultationFeePaise Int?
+  /// Which product areas this clinic may use. Missing keys stay on.
+  modules              Json    @default("{\"appointments\":true,\"queue\":true,\"records\":true,\"consult\":true,\"billing\":true}")
+  /// Monthly SMS cap. Null means unlimited.
+  smsQuota             Int?
+  /// IST year-month (`YYYY-MM`) that `smsSent` belongs to.
+  smsPeriod            String?
+  smsSent              Int     @default(0)
+  /// IST date on which the daily report email was last sent.
+  reportSentOn         String?
+
+  availability DoctorAvailability[]
+  appointments Appointment[]
+  queueTokens  QueueToken[]
+
+  visits              Visit[]
+  vitals              Vital[]
+  allergies           Allergy[]
+  attachments         Attachment[]
+  caseFormTemplates   CaseFormTemplate[]
+  caseFormSubmissions CaseFormSubmission[]
+  consultations       Consultation[]
+  prescriptions       Prescription[]
+  invoices            Invoice[]
+  patientImports      PatientImport[]
+  importedPatients    ImportedPatient[]
+
+  @@index([ownerId])
+  @@map("clinics")
+}
+
+model DoctorAvailability {
+  id          String   @id @default(cuid())
+  clinicId    String
+  clinic      Clinic   @relation(fields: [clinicId], references: [id])
+  doctorId    String
+  doctor      User     @relation("DoctorAvailability", fields: [doctorId], references: [id])
+  /// 0 is Sunday, 6 is Saturday, in Asia/Kolkata.
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  slotMinutes Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([clinicId, doctorId, weekday])
+  @@map("doctor_availability")
+}
+
+model Appointment {
+  id             String            @id @default(cuid())
+  clinicId       String
+  clinic         Clinic            @relation(fields: [clinicId], references: [id])
+  doctorId       String
+  doctor         User              @relation("AppointmentDoctor", fields: [doctorId], references: [id])
+  patientId      String
+  patient        User              @relation("AppointmentPatient", fields: [patientId], references: [id])
+  /// The family member the visit is for. The patient account holder is the self record.
+  recordId       String?
+  record         PatientRecord?    @relation(fields: [recordId], references: [id])
+  visit          Visit?
+  consultation   Consultation?
+  invoice        Invoice?
+  /// Stored in UTC, shown in Asia/Kolkata.
+  startsAt       DateTime
+  endsAt         DateTime
+  status         AppointmentStatus @default(BOOKED)
+  createdById    String
+  cancelledAt    DateTime?
+  cancelledById  String?
+  reminderSentAt DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([clinicId, startsAt])
+  @@index([doctorId, startsAt])
+  @@index([patientId, startsAt])
+  @@index([recordId, startsAt])
+  @@map("appointments")
+}
+
+/// One medical record per person. A patient account has one SELF record and
+/// can add dependents; each dependent has a separate record under the same mobile.
+model PatientRecord {
+  id           String        @id @default(cuid())
+  accountId    String
+  account      User          @relation("RecordAccount", fields: [accountId], references: [id])
+  kind         RecordKind
+  /// Dependents only. The self record reads name, birth date, and gender from the account.
+  name         String?
+  dateOfBirth  DateTime?     @db.Date
+  gender       Gender?
+  relationship Relationship?
+  bloodGroup   String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  appointments  Appointment[]
+  visits        Visit[]
+  vitals        Vital[]
+  allergies     Allergy[]
+  attachments   Attachment[]
+  submissions   CaseFormSubmission[]
+  consultations Consultation[]
+  prescriptions Prescription[]
+  invoices      Invoice[]
+  importedPatients ImportedPatient[]
+
+  @@index([accountId])
+  @@map("patient_records")
+}
+
+model Visit {
+  id                      String        @id @default(cuid())
+  clinicId                String
+  clinic                  Clinic        @relation(fields: [clinicId], references: [id])
+  recordId                String
+  record                  PatientRecord @relation(fields: [recordId], references: [id])
+  doctorId                String
+  doctor                  User          @relation("VisitDoctor", fields: [doctorId], references: [id])
+  appointmentId           String?       @unique
+  appointment             Appointment?  @relation(fields: [appointmentId], references: [id])
+  visitedAt               DateTime      @default(now())
+  /// AES-256-GCM. Clinical text is never stored in plain form.
+  chiefComplaintEncrypted String?
+  notesEncrypted          String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  vitals        Vital[]
+  attachments   Attachment[]
+  submissions   CaseFormSubmission[]
+  consultation  Consultation?
+  prescriptions Prescription[]
+  invoice       Invoice?
+
+  @@index([recordId, visitedAt])
+  @@index([clinicId, visitedAt])
+  @@map("visits")
+}
+
+model Vital {
+  id              String        @id @default(cuid())
+  clinicId        String
+  clinic          Clinic        @relation(fields: [clinicId], references: [id])
+  recordId        String
+  record          PatientRecord @relation(fields: [recordId], references: [id])
+  visitId         String?
+  visit           Visit?        @relation(fields: [visitId], references: [id])
+  recordedById    String
+  recordedBy      User          @relation("VitalRecordedBy", fields: [recordedById], references: [id])
+  recordedAt      DateTime      @default(now())
+  heightCm        Float?
+  weightKg        Float?
+  temperatureC    Float?
+  pulseBpm        Int?
+  systolic        Int?
+  diastolic       Int?
+  spo2            Int?
+  respiratoryRate Int?
+
+  @@index([recordId, recordedAt])
+  @@index([clinicId])
+  @@map("vitals")
+}
+
+model Allergy {
+  id                 String          @id @default(cuid())
+  clinicId           String
+  clinic             Clinic          @relation(fields: [clinicId], references: [id])
+  recordId           String
+  record             PatientRecord   @relation(fields: [recordId], references: [id])
+  substanceEncrypted String
+  reactionEncrypted  String?
+  severity           AllergySeverity
+  recordedById       String
+  recordedBy         User            @relation("AllergyRecordedBy", fields: [recordedById], references: [id])
+  createdAt          DateTime        @default(now())
+  resolvedAt         DateTime?
+
+  @@index([recordId, createdAt])
+  @@index([clinicId])
+  @@map("allergies")
+}
+
+model Attachment {
+  id             String           @id @default(cuid())
+  clinicId       String
+  clinic         Clinic           @relation(fields: [clinicId], references: [id])
+  recordId       String
+  record         PatientRecord    @relation(fields: [recordId], references: [id])
+  visitId        String?
+  visit          Visit?           @relation(fields: [visitId], references: [id])
+  kind           AttachmentKind
+  fileName       String
+  contentType    String
+  sizeBytes      Int
+  /// Object key in the storage provider. Never exposed to clients.
+  storageKey     String           @unique
+  status         AttachmentStatus @default(PENDING)
+  uploadedById   String
+  uploadedBy     User             @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+  uploadedByRole RoleName
+  createdAt      DateTime         @default(now())
+  readyAt        DateTime?
+  deletedAt      DateTime?
+  /// Set when the file was shared inside a video consult.
+  consultationId String?
+  consultation   Consultation?    @relation(fields: [consultationId], references: [id])
+  chatMessage    ConsultationMessage?
+
+  @@index([recordId, createdAt])
+  @@index([clinicId])
+  @@index([consultationId])
+  @@map("attachments")
+}
+
+model CaseFormTemplate {
+  id             String   @id @default(cuid())
+  clinicId       String
+  clinic         Clinic   @relation(fields: [clinicId], references: [id])
+  name           String
+  description    String?
+  isActive       Boolean  @default(true)
+  currentVersion Int      @default(1)
+  createdById    String
+  createdBy      User     @relation("TemplateCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  versions    CaseFormTemplateVersion[]
+  submissions CaseFormSubmission[]
+
+  @@unique([clinicId, name])
+  @@map("case_form_templates")
+}
+
+/// Immutable. A change to a form creates the next version.
+model CaseFormTemplateVersion {
+  id          String           @id @default(cuid())
+  templateId  String
+  template    CaseFormTemplate @relation(fields: [templateId], references: [id])
+  version     Int
+  schema      Json
+  createdById String
+  createdAt   DateTime         @default(now())
+
+  submissions CaseFormSubmission[]
+
+  @@unique([templateId, version])
+  @@map("case_form_template_versions")
+}
+
+model CaseFormSubmission {
+  id               String                  @id @default(cuid())
+  clinicId         String
+  clinic           Clinic                  @relation(fields: [clinicId], references: [id])
+  visitId          String
+  visit            Visit                   @relation(fields: [visitId], references: [id])
+  recordId         String
+  record           PatientRecord           @relation(fields: [recordId], references: [id])
+  templateId       String
+  template         CaseFormTemplate        @relation(fields: [templateId], references: [id])
+  versionId        String
+  version          CaseFormTemplateVersion @relation(fields: [versionId], references: [id])
+  answersEncrypted String
+  submittedById    String
+  submittedBy      User                    @relation("SubmissionBy", fields: [submittedById], references: [id])
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@unique([visitId, templateId])
+  @@index([recordId, createdAt])
+  @@index([clinicId])
+  @@map("case_form_submissions")
+}
+
+/// One video/audio consult for a booked appointment. The patient waits; the doctor admits.
+model Consultation {
+  id              String              @id @default(cuid())
+  clinicId        String
+  clinic          Clinic              @relation(fields: [clinicId], references: [id])
+  appointmentId   String              @unique
+  appointment     Appointment         @relation(fields: [appointmentId], references: [id])
+  visitId         String?             @unique
+  visit           Visit?              @relation(fields: [visitId], references: [id])
+  doctorId        String
+  doctor          User                @relation("ConsultationDoctor", fields: [doctorId], references: [id])
+  patientId       String
+  patient         User                @relation("ConsultationPatient", fields: [patientId], references: [id])
+  recordId        String
+  record          PatientRecord       @relation(fields: [recordId], references: [id])
+  status          ConsultationStatus  @default(WAITING)
+  waitingJoinedAt DateTime?
+  admittedAt      DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  endedById       String?
+  /// Opaque room id from the VideoProvider. Never a vendor-specific secret.
+  videoRoomId     String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  messages        ConsultationMessage[]
+  sharedFiles     Attachment[]
+
+  @@index([clinicId, status])
+  @@index([doctorId, status])
+  @@index([patientId, status])
+  @@map("consultations")
+}
+
+/// Append-only chat line from a video consult. The text is encrypted. A line may carry a shared file instead of text.
+model ConsultationMessage {
+  id             String       @id @default(cuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id])
+  clinicId       String
+  senderId       String
+  sender         User         @relation("ConsultMessageSender", fields: [senderId], references: [id])
+  bodyEncrypted  String?
+  attachmentId   String?      @unique
+  attachment     Attachment?  @relation(fields: [attachmentId], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@index([consultationId, createdAt])
+  @@index([clinicId])
+  @@map("consultation_messages")
+}
+
+model MedicineCatalog {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("medicine_catalog")
+}
+
+model DoctorFavouriteMedicine {
+  id           String   @id @default(cuid())
+  doctorId     String
+  doctor       User     @relation("FavouriteOwner", fields: [doctorId], references: [id])
+  medicineName String
+  /// Empty string when no potency is set, so the unique key works.
+  potency      String   @default("")
+  dosage       String?
+  frequency    String?
+  duration     String?
+  instructions String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([doctorId, medicineName, potency])
+  @@index([doctorId])
+  @@map("doctor_favourite_medicines")
+}
+
+model Prescription {
+  id                       String             @id @default(cuid())
+  clinicId                 String
+  clinic                   Clinic             @relation(fields: [clinicId], references: [id])
+  visitId                  String
+  visit                    Visit              @relation(fields: [visitId], references: [id])
+  recordId                 String
+  record                   PatientRecord      @relation(fields: [recordId], references: [id])
+  doctorId                 String
+  doctor                   User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id])
+  /// Snapshot of the doctor's registration number at issue time (Telemedicine Practice Guidelines).
+  doctorRegistrationNumber String?
+  status                   PrescriptionStatus @default(DRAFT)
+  notesEncrypted           String?
+  /// Object key for the generated PDF in storage. Set when issued.
+  pdfStorageKey            String?            @unique
+  issuedAt                 DateTime?
+  smsSentAt                DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  items PrescriptionItem[]
+
+  @@index([recordId, createdAt])
+  @@index([visitId])
+  @@index([clinicId])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String       @id @default(cuid())
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  sortOrder      Int
+  medicineName   String
+  potency        String?
+  dosage         String
+  frequency      String?
+  duration       String?
+  instructions   String?
+
+  @@index([prescriptionId])
+  @@map("prescription_items")
+}
+
+/// One consultation invoice per appointment. The fee is copied from the clinic when it is created.
+model Invoice {
+  id            String        @id @default(cuid())
+  clinicId      String
+  clinic        Clinic        @relation(fields: [clinicId], references: [id])
+  appointmentId String        @unique
+  appointment   Appointment   @relation(fields: [appointmentId], references: [id])
+  visitId       String?       @unique
+  visit         Visit?        @relation(fields: [visitId], references: [id])
+  recordId      String?
+  record        PatientRecord? @relation(fields: [recordId], references: [id])
+  patientId     String
+  patient       User          @relation("InvoicePatient", fields: [patientId], references: [id])
+  doctorId      String
+  doctor        User          @relation("InvoiceDoctor", fields: [doctorId], references: [id])
+  createdById   String
+  createdBy     User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  /// Snapshotted consultation fee in paise.
+  feePaise      Int
+  status        InvoiceStatus @default(OPEN)
+  receiptKey    String?
+  issuedAt      DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  payments      Payment[]
+
+  @@index([clinicId, issuedAt])
+  @@index([patientId, issuedAt])
+  @@map("invoices")
+}
+
+model Payment {
+  id           String      @id @default(cuid())
+  invoiceId    String
+  invoice      Invoice     @relation(fields: [invoiceId], references: [id])
+  clinicId     String
+  mode         PaymentMode
+  amountPaise  Int
+  reference    String?
+  /// Id returned by PaymentProvider. Set for ONLINE payments only.
+  providerRef  String?
+  receivedById String
+  receivedBy   User        @relation("PaymentReceivedBy", fields: [receivedById], references: [id])
+  createdAt    DateTime    @default(now())
+
+  @@index([invoiceId])
+  @@index([clinicId, createdAt])
+  @@map("payments")
+}
+
+model QueueToken {
+  id           String      @id @default(cuid())
+  clinicId     String
+  clinic       Clinic      @relation(fields: [clinicId], references: [id])
+  /// The IST calendar day the token belongs to.
+  queueDate    DateTime    @db.Date
+  number       Int
+  patientId    String?
+  patient      User?       @relation("QueuePatient", fields: [patientId], references: [id])
+  walkInName   String?
+  walkInMobile String?
+  status       QueueStatus @default(WAITING)
+  createdById  String
+  createdAt    DateTime    @default(now())
+  calledAt     DateTime?
+  completedAt  DateTime?
+
+  @@unique([clinicId, queueDate, number])
+  @@index([clinicId, queueDate, status])
+  @@map("queue_tokens")
+}
+
+model ClinicMember {
+  id        String   @id @default(cuid())
+  clinicId  String
+  userId    String   @unique
+  clinic    Clinic   @relation(fields: [clinicId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([clinicId])
+  @@map("clinic_members")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String
+  grants      UserPermission[]
+
+  @@map("permissions")
+}
+
+model UserPermission {
+  id           String     @id @default(cuid())
+  userId       String
+  permissionId String
+  grantedById  String
+  grantedAt    DateTime   @default(now())
+  revokedAt    DateTime?
+  user         User       @relation("PermissionSubject", fields: [userId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+  grantedBy    User       @relation("PermissionGrantor", fields: [grantedById], references: [id])
+
+  @@index([userId, permissionId])
+  @@map("user_permissions")
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id])
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  replacedById     String?
+  ip               String?
+  userAgent        String?
+  lastActivityAt   DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String?
+  entityId   String?
+  clinicId   String?
+  ip         String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([clinicId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model OtpChallenge {
+  id         String     @id @default(cuid())
+  purpose    OtpPurpose
+  mobile     String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([purpose, mobile, createdAt])
+  @@map("otp_challenges")
+}
+
+model Consent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  purpose    String
+  version    String
+  statement  String
+  accepted   Boolean
+  acceptedAt DateTime @default(now())
+  ip         String?
+
+  @@index([userId])
+  @@map("consents")
+}
+
+enum ImportRowStatus {
+  ACCEPTED
+  REJECTED
+}
+
+/// One spreadsheet upload and its row-by-row validation report.
+model PatientImport {
+  id          String             @id @default(cuid())
+  clinicId    String
+  clinic      Clinic             @relation(fields: [clinicId], references: [id])
+  createdById String
+  createdBy   User               @relation("PatientImportCreatedBy", fields: [createdById], references: [id])
+  fileName    String
+  accepted    Int
+  rejected    Int
+  createdAt   DateTime           @default(now())
+  rows        PatientImportRow[]
+
+  @@index([clinicId, createdAt])
+  @@map("patient_imports")
+}
+
+/// A person the clinic already knows, stored without a login. The account is created only if they register.
+model ImportedPatient {
+  id               String    @id @default(cuid())
+  clinicId         String
+  clinic           Clinic    @relation(fields: [clinicId], references: [id])
+  name             String
+  mobile           String
+  email            String?
+  dateOfBirth      DateTime? @db.Date
+  ageYears         Int?
+  gender           Gender?
+  addressEncrypted String?
+  createdById      String
+  createdBy        User      @relation("ImportedPatientCreatedBy", fields: [createdById], references: [id])
+  linkedUserId     String?
+  linkedUser       User?     @relation("ImportedPatientAccount", fields: [linkedUserId], references: [id])
+  linkedRecordId   String?
+  linkedRecord     PatientRecord? @relation(fields: [linkedRecordId], references: [id])
+  createdAt        DateTime  @default(now())
+  row              PatientImportRow?
+
+  @@unique([clinicId, mobile])
+  @@index([mobile])
+  @@map("imported_patients")
+}
+
+model PatientImportRow {
+  id                String           @id @default(cuid())
+  importId          String
+  import            PatientImport    @relation(fields: [importId], references: [id])
+  rowNumber         Int
+  status            ImportRowStatus
+  errors            String[]         @default([])
+  name              String?
+  mobile            String?
+  importedPatientId String?          @unique
+  importedPatient   ImportedPatient? @relation(fields: [importedPatientId], references: [id])
+
+  @@index([importId])
+  @@map("patient_import_rows")
+}
