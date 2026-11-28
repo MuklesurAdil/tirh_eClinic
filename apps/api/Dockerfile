@@ -17,4 +17,5 @@ ENV NODE_ENV=development
 COPY --from=build /app /app
 WORKDIR /app/apps/api
 EXPOSE 3001
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# Migrate, optionally seed demo accounts once, then start. Render sets PORT.
+CMD ["sh", "-c", "npx prisma migrate deploy && if [ \"$SEED_ON_BOOT\" = \"true\" ]; then SEED_ALLOW=true npm run seed; fi && node dist/main.js"]

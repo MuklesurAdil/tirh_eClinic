@@ -152,6 +152,19 @@ The seed gives each clinic an address, a fee, and availability.
 | --- | --- |
 | `GET /clinics/:id/export` | owning Doctor, Admin, Super Admin |
 
+## Temporary host on Render
+
+The repo includes [`render.yaml`](render.yaml) for a free-tier demo (API + web + Postgres).
+
+1. Push `main` to GitHub.
+2. Open [Render Blueprints](https://dashboard.render.com/blueprints/new), connect `MuklesurAdil/tirh_eClinic`, and apply the Blueprint.
+3. Wait for both services to finish building. URLs look like:
+   - Web: `https://tirh-eclinic-web.onrender.com`
+   - API: `https://tirh-eclinic-api.onrender.com`
+4. Sign in with the seed accounts below. With `OTP_DEBUG=true`, OTP responses include `devOtp`.
+
+Free services sleep after idle time; the first hit after sleep can take about a minute. Free Postgres expires after 30 days. This demo uses local file storage — not for real patient data.
+
 ## Run locally
 
 ```bash

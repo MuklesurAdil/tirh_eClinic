@@ -1,0 +1,82 @@
+# Temporary public demo on Render (free tier).
+# Dashboard → Blueprints → New → connect MuklesurAdil/tirh_eClinic → Apply.
+# Free web services sleep after ~15 idle minutes; first request can take ~1 minute.
+# Free Postgres expires after 30 days.
+
+databases:
+  - name: tirh-eclinic-db
+    plan: free
+    databaseName: eclinic
+    user: eclinic
+
+services:
+  - type: web
+    name: tirh-eclinic-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Temporary demo: development allows local file storage and OTP_DEBUG.
+      - key: NODE_ENV
+        value: development
+      - key: PORT
+        value: "3001"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: tirh-eclinic-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        value: "a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00"
+      - key: OTP_DEBUG
+        value: "true"
+      - key: STORAGE_DRIVER
+        value: local
+      - key: STORAGE_LOCAL_DIR
+        value: .storage
+      - key: VIDEO_DRIVER
+        value: local
+      - key: PAYMENT_DRIVER
+        value: mock
+      - key: SEED_ON_BOOT
+        value: "true"
+      - key: CORS_ORIGIN
+        fromService:
+          name: tirh-eclinic-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WEB_PUBLIC_URL
+        fromService:
+          name: tirh-eclinic-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: WEB_ORIGIN
+        fromService:
+          name: tirh-eclinic-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: API_PUBLIC_URL
+        fromService:
+          name: tirh-eclinic-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: tirh-eclinic-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    # Must match the API service hostname on Render.
+    dockerBuildArgs:
+      NEXT_PUBLIC_API_URL: https://tirh-eclinic-api.onrender.com
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        value: https://tirh-eclinic-api.onrender.com
