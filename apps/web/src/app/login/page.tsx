@@ -40,13 +40,14 @@ export default function LoginPage() {
 
   return (
     <AuthCard title={t('login.title')}>
-      <form className="space-y-5" onSubmit={onSubmit}>
+      <form className="space-y-6" onSubmit={onSubmit}>
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <TextField
           label={t('login.identifier')}
           autoComplete="username"
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
+          className="h-14 min-h-14 px-4 text-base"
           required
         />
         <PasswordField
@@ -54,9 +55,10 @@ export default function LoginPage() {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          className="h-14 min-h-14 px-4 text-base"
           required
         />
-        <PrimaryButton type="submit" loading={pending} className="w-full">
+        <PrimaryButton type="submit" loading={pending} className="h-[52px] min-h-[52px] w-full text-base">
           {t('login.submit')}
         </PrimaryButton>
       </form>
