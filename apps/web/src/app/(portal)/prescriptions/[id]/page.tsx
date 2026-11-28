@@ -79,9 +79,9 @@ export default function PrescriptionPage() {
           {rx.notes ? <p className="text-sm">{rx.notes}</p> : null}
           {rx.hasPdf ? <PrimaryButton onClick={download}>{t('rx.download')}</PrimaryButton> : null}
           {user.role === 'DOCTOR' && rx.visitId ? (
-            <Button type="button" variant="outline" asChild>
-              <Link href={`/visits/${rx.visitId}`}>{t('visits.back')}</Link>
-            </Button>
+            <Link href={`/visits/${rx.visitId}`} className="inline-flex min-h-11 items-center rounded-lg border border-line px-4 text-sm">
+              {t('visits.back')}
+            </Link>
           ) : null}
         </section>
       ) : null}

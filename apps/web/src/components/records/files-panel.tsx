@@ -179,6 +179,7 @@ export function FilesPanel({
                   {t(`records.files.kinds.${row.kind}`)} · {fileSize(row.sizeBytes)} · {row.clinicName} · {formatDateTime(row.createdAt)}
                 </p>
                 <p className="text-sm text-muted">{t('records.files.by', { name: row.uploadedByName, role: t(`roles.${row.uploadedByRole}`) })}</p>
+                <p className="text-sm text-[var(--muted)]">{t('records.files.by', { name: row.uploadedByName, role: t(`roles.${row.uploadedByRole}`) })}</p>
               </div>
               <div className="flex gap-2">
                 <Button type="button" variant="secondary" onClick={() => download(row.id)}>
