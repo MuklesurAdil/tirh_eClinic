@@ -196,6 +196,24 @@ textarea {
     linear-gradient(160deg, #0b3d36, #0f172a 55%, #134e4a);
 }
 
+.auth-overlay {
+  background: linear-gradient(180deg, rgb(11 61 54 / 0.08), rgb(11 61 54 / 0.28) 42%, rgb(6 30 28 / 0.78));
+}
+
+/* Auth form stays light over the medical photo in both themes. */
+.auth-panel {
+  --paper: #ffffff;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #d7e3e0;
+  --label: #334155;
+  --placeholder: #94a3b8;
+  --control-hover: #94a3b8;
+  --bg: #f8fafc;
+  --brand-soft: #d7f3ee;
+  --brand-dark: #0b7a6b;
+}
+
 .glass {
   background: color-mix(in srgb, var(--paper) 92%, transparent);
   backdrop-filter: blur(18px);

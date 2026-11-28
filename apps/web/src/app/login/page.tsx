@@ -40,14 +40,14 @@ export default function LoginPage() {
 
   return (
     <AuthCard title={t('login.title')}>
-      <form className="space-y-6" onSubmit={onSubmit}>
+      <form className="space-y-5" onSubmit={onSubmit}>
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <TextField
           label={t('login.identifier')}
           autoComplete="username"
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
-          className="h-16 min-h-16 px-4 text-lg"
+          className="h-12 min-h-12 px-3.5 text-base"
           required
         />
         <PasswordField
@@ -55,17 +55,23 @@ export default function LoginPage() {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="h-16 min-h-16 px-4 text-lg"
+          className="h-12 min-h-12 px-3.5 text-base"
           required
         />
-        <PrimaryButton type="submit" loading={pending} className="h-14 min-h-14 w-full text-base">
+        <PrimaryButton type="submit" loading={pending} className="mt-1 h-12 min-h-12 w-full text-base">
           {t('login.submit')}
         </PrimaryButton>
       </form>
-      <div className="mt-4 flex flex-col gap-2 text-sm">
-        <Link className="inline-flex min-h-11 items-center text-brand" href="/login/otp">{t('login.otp')}</Link>
-        <Link className="inline-flex min-h-11 items-center text-brand" href="/forgot-password">{t('login.forgot')}</Link>
-        <Link className="inline-flex min-h-11 items-center text-brand" href="/register">{t('login.register')}</Link>
+      <div className="flex flex-col gap-1.5 text-sm">
+        <Link className="inline-flex min-h-10 items-center text-brand-dark hover:underline" href="/login/otp">
+          {t('login.otp')}
+        </Link>
+        <Link className="inline-flex min-h-10 items-center text-brand-dark hover:underline" href="/forgot-password">
+          {t('login.forgot')}
+        </Link>
+        <Link className="inline-flex min-h-10 items-center text-brand-dark hover:underline" href="/register">
+          {t('login.register')}
+        </Link>
       </div>
     </AuthCard>
   );
