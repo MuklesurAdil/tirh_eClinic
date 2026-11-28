@@ -112,7 +112,7 @@ export function PasswordField({
             />
             <button
               type="button"
-              className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-control text-muted"
+              className="absolute right-1.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-muted"
               onClick={() => setVisible((value) => !value)}
               aria-label={visible ? 'Hide characters' : 'Show characters'}
             >

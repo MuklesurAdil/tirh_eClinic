@@ -47,7 +47,7 @@ export default function LoginPage() {
           autoComplete="username"
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
-          className="h-14 min-h-14 px-4 text-base"
+          className="h-16 min-h-16 px-4 text-lg"
           required
         />
         <PasswordField
@@ -55,10 +55,10 @@ export default function LoginPage() {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="h-14 min-h-14 px-4 text-base"
+          className="h-16 min-h-16 px-4 text-lg"
           required
         />
-        <PrimaryButton type="submit" loading={pending} className="h-[52px] min-h-[52px] w-full text-base">
+        <PrimaryButton type="submit" loading={pending} className="h-14 min-h-14 w-full text-base">
           {t('login.submit')}
         </PrimaryButton>
       </form>
