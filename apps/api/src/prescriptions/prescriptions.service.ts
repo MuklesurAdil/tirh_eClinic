@@ -8,7 +8,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { CreatePrescriptionInput, PrescriptionItemInput, UpdatePrescriptionInput } from '@eclinic/shared';
+import {
+  normalizeIndianMobile,
+  type CreatePrescriptionInput,
+  type PrescriptionItemInput,
+  type PrescriptionLookupInput,
+  type UpdatePrescriptionInput,
+} from '@eclinic/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { webPublicUrl } from '../config/env';
 import type { RequestMeta } from '../common/request-meta';
@@ -20,10 +26,24 @@ import { SMS_PROVIDER, type SmsProvider } from '../sms/sms-provider';
 import { ClinicPolicyService } from '../clinics/clinic-policy.service';
 import { STORAGE_PROVIDER, type StorageProvider } from '../storage/storage-provider';
 import { buildPrescriptionPdf } from './prescription-pdf';
+import { PrescriptionTemplatesService } from './prescription-templates.service';
 
 const prescriptionInclude = {
-  clinic: { select: { id: true, name: true, address: true, specialities: true } },
+  clinic: {
+    select: {
+      id: true,
+      name: true,
+      address: true,
+      specialities: true,
+      email: true,
+      phone: true,
+      sharePrescriptions: true,
+    },
+  },
   doctor: { select: { id: true, name: true } },
+  template: {
+    select: { id: true, name: true, format: true, headerText: true, footerText: true },
+  },
   record: {
     select: {
       id: true,
@@ -31,7 +51,8 @@ const prescriptionInclude = {
       name: true,
       dateOfBirth: true,
       gender: true,
-      account: { select: { name: true, dateOfBirth: true, gender: true, ageYears: true, mobile: true } },
+      accountId: true,
+      account: { select: { id: true, name: true, dateOfBirth: true, gender: true, ageYears: true, mobile: true } },
     },
   },
   items: { orderBy: { sortOrder: 'asc' as const } },
@@ -48,7 +69,7 @@ function patientLabel(row: PrescriptionRow) {
   return { name, ageYears: age, gender, mobile: row.record.account.mobile };
 }
 
-function present(row: PrescriptionRow, accessNotes: boolean) {
+function present(row: PrescriptionRow, accessNotes: boolean, shared = false) {
   const patient = patientLabel(row);
   return {
     id: row.id,
@@ -60,6 +81,7 @@ function present(row: PrescriptionRow, accessNotes: boolean) {
     doctorName: row.doctor.name,
     doctorRegistrationNumber: row.doctorRegistrationNumber,
     status: row.status,
+    shared,
     patientName: patient.name,
     patientAgeYears: patient.ageYears,
     patientGender: patient.gender,
@@ -78,6 +100,9 @@ function present(row: PrescriptionRow, accessNotes: boolean) {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     hasPdf: Boolean(row.pdfStorageKey),
+    templateId: row.templateId,
+    templateName: row.template?.name ?? null,
+    templateFormat: row.template?.format ?? null,
   };
 }
 
@@ -90,6 +115,7 @@ export class PrescriptionsService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
     private readonly policy: ClinicPolicyService,
+    private readonly templates: PrescriptionTemplatesService,
   ) {}
 
   async create(actor: AuthenticatedUser, dto: CreatePrescriptionInput, meta: RequestMeta) {
@@ -188,18 +214,73 @@ export class PrescriptionsService {
 
   async listForRecord(actor: AuthenticatedUser, recordId: string, meta: RequestMeta) {
     const { record, access } = await this.access.resolve(actor, recordId);
+    const ownClinicFilter = this.access.clinicWhere(access);
     const rows = await this.prisma.prescription.findMany({
       where: {
         recordId: record.id,
         status: 'ISSUED',
-        clinicId: this.access.clinicWhere(access),
+        clinicId: ownClinicFilter,
       },
       include: prescriptionInclude,
       orderBy: { issuedAt: 'desc' },
       take: 100,
     });
+
+    const sharedRows =
+      actor.role === 'DOCTOR' || actor.role === 'STAFF'
+        ? await this.prisma.prescription.findMany({
+            where: {
+              recordId: record.id,
+              status: 'ISSUED',
+              clinic: { sharePrescriptions: true },
+              ...(ownClinicFilter ? { NOT: { clinicId: ownClinicFilter } } : {}),
+            },
+            include: prescriptionInclude,
+            orderBy: { issuedAt: 'desc' },
+            take: 100,
+          })
+        : [];
+
     markAudit(meta, actor, { action: 'PRESCRIPTION_LIST_VIEW', entityType: 'PatientRecord', entityId: record.id, read: true });
-    return rows.map((row) => present(row, access.canSeeClinicalText || actor.role === 'PATIENT'));
+    const canSee = access.canSeeClinicalText || actor.role === 'PATIENT';
+    return [
+      ...rows.map((row) => present(row, canSee, false)),
+      ...sharedRows.map((row) => present(row, canSee, true)),
+    ];
+  }
+
+  async lookupByMobile(actor: AuthenticatedUser, dto: PrescriptionLookupInput, meta: RequestMeta) {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new ForbiddenException({ message: 'Only an Admin or Super Admin can look up prescriptions', code: 'ROLE_FORBIDDEN' });
+    }
+    const mobile = normalizeIndianMobile(dto.mobile);
+    if (!mobile) throw new BadRequestException({ message: 'Enter a valid Indian mobile number', code: 'INVALID_MOBILE' });
+
+    const account = await this.prisma.user.findFirst({
+      where: { mobile, role: { name: 'PATIENT' } },
+      select: { id: true },
+    });
+    if (!account) {
+      markAudit(meta, actor, { action: 'PRESCRIPTION_LOOKUP', entityType: 'Patient', entityId: null, read: true });
+      return [];
+    }
+
+    const rows = await this.prisma.prescription.findMany({
+      where: {
+        status: 'ISSUED',
+        record: { accountId: account.id, isActive: true },
+      },
+      include: prescriptionInclude,
+      orderBy: { issuedAt: 'desc' },
+      take: 100,
+    });
+    markAudit(meta, actor, {
+      action: 'PRESCRIPTION_LOOKUP',
+      entityType: 'Patient',
+      entityId: account.id,
+      read: true,
+    });
+    return rows.map((row) => present(row, true, false));
   }
 
   async download(actor: AuthenticatedUser, id: string, meta: RequestMeta) {
@@ -248,9 +329,16 @@ export class PrescriptionsService {
     if (row.items.length === 0) {
       throw new BadRequestException({ message: 'Add at least one medicine', code: 'ITEMS_REQUIRED' });
     }
+    const template = await this.templates.defaultForDoctor(actor.id);
     const patient = patientLabel(row);
     const pdf = await buildPrescriptionPdf(
-      { name: row.clinic.name, address: row.clinic.address, specialities: row.clinic.specialities },
+      {
+        name: row.clinic.name,
+        address: row.clinic.address,
+        specialities: row.clinic.specialities,
+        email: row.clinic.email,
+        phone: row.clinic.phone,
+      },
       {
         id: row.id,
         issuedAt: new Date(),
@@ -261,6 +349,9 @@ export class PrescriptionsService {
         patientGender: patient.gender,
         notes: openText(row.notesEncrypted) || null,
         items: row.items,
+        format: template?.format ?? 'CLASSIC',
+        headerText: template?.headerText ?? null,
+        footerText: template?.footerText ?? null,
       },
     );
     const key = `clinics/${row.clinicId}/prescriptions/${row.id}/${randomUUID()}`;
@@ -272,6 +363,7 @@ export class PrescriptionsService {
         issuedAt: new Date(),
         doctorRegistrationNumber: registrationNumber,
         pdfStorageKey: key,
+        templateId: template?.id ?? null,
       },
       include: prescriptionInclude,
     });
@@ -303,7 +395,12 @@ export class PrescriptionsService {
     const row = await this.prisma.prescription.findUnique({ where: { id }, include: prescriptionInclude });
     if (!row) throw new NotFoundException({ message: 'Prescription not found', code: 'PRESCRIPTION_NOT_FOUND' });
     const { access } = await this.access.resolve(actor, row.recordId);
-    if (!this.access.inScope(access, row.clinicId)) {
+    const inOwnScope = this.access.inScope(access, row.clinicId);
+    const sharedOk =
+      row.status === 'ISSUED' &&
+      row.clinic.sharePrescriptions &&
+      (actor.role === 'DOCTOR' || actor.role === 'STAFF' || actor.role === 'ADMIN' || actor.role === 'SUPER_ADMIN');
+    if (!inOwnScope && !sharedOk) {
       throw new NotFoundException({ message: 'Prescription not found', code: 'PRESCRIPTION_NOT_FOUND' });
     }
     if (actor.role === 'PATIENT' && row.status !== 'ISSUED') {

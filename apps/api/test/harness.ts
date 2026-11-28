@@ -20,7 +20,7 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   const prisma = app.get(PrismaService);
   app.get(MockSmsProvider).clear();
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, consents, sessions, user_permissions, queue_tokens, prescription_items, prescriptions, doctor_favourite_medicines, medicine_catalog, consultation_messages, consultations, case_form_submissions, case_form_template_versions, case_form_templates, attachments, vitals, allergies, visits, appointments, patient_import_rows, patient_imports, imported_patients, patient_records, doctor_availability, clinic_members, clinics, users, otp_challenges RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE audit_logs, consents, sessions, user_permissions, queue_tokens, prescription_items, prescriptions, prescription_templates, doctor_favourite_medicines, medicine_catalog, consultation_messages, consultations, case_form_submissions, case_form_template_versions, case_form_templates, attachments, vitals, allergies, visits, appointments, patient_import_rows, patient_imports, imported_patients, patient_records, doctor_availability, clinic_members, clinics, users, otp_challenges RESTART IDENTITY CASCADE',
   );
   await rm(process.env.STORAGE_LOCAL_DIR ?? '/tmp/eclinic-test-storage', { recursive: true, force: true });
   process.env.OTP_TTL_SECONDS = '300';
@@ -84,6 +84,41 @@ export type ClinicFixture = {
   staffToken: string;
 };
 
+let clinicPhoneSeq = 9800000000;
+
+/** Creates a clinic with a manager, then assigns an existing approved doctor as owner. */
+export async function createOwnedClinic(
+  app: INestApplication,
+  superToken: string,
+  name: string,
+  ownerId: string,
+  label = 'x',
+) {
+  const server = app.getHttpServer();
+  clinicPhoneSeq += 1;
+  const phone = `9${String(clinicPhoneSeq).slice(-9)}`;
+  const created = await request(server)
+    .post('/clinics')
+    .set(auth(superToken))
+    .send({
+      name,
+      address: '12 Test Road, Kolkata',
+      email: `clinic-${label}@test.local`,
+      phone,
+      managerName: `Manager ${label}`,
+      managerEmail: `manager-${label}@test.local`,
+      managerMobile: phone,
+    });
+  expect(created.status).toBe(201);
+  const clinicId = created.body.clinic.id as string;
+  const assigned = await request(server)
+    .patch(`/clinics/${clinicId}`)
+    .set(auth(superToken))
+    .send({ ownerId });
+  expect(assigned.status).toBe(200);
+  return { ...created.body, id: clinicId, clinic: assigned.body };
+}
+
 /** A doctor who owns one clinic, plus one staff member in that clinic. */
 export async function setupClinic(app: INestApplication, superToken: string, label: string): Promise<ClinicFixture> {
   const server = app.getHttpServer();
@@ -94,23 +129,19 @@ export async function setupClinic(app: INestApplication, superToken: string, lab
     email: doctorEmail,
   });
   expect(doctor.status).toBe(201);
-  const clinic = await request(server)
-    .post('/clinics')
-    .set(auth(superToken))
-    .send({ name: `Clinic ${label}`, ownerId: doctor.body.user.id });
-  expect(clinic.status).toBe(201);
+  const clinic = await createOwnedClinic(app, superToken, `Clinic ${label}`, doctor.body.user.id, label);
   const staffEmail = `staff-${label}@test.local`;
   const staff = await request(server).post('/users').set(auth(superToken)).send({
     role: 'STAFF',
     name: `Staff ${label}`,
     email: staffEmail,
-    clinicId: clinic.body.id,
+    clinicId: clinic.id,
   });
   expect(staff.status).toBe(201);
   return {
     doctorId: doctor.body.user.id,
     doctorToken: await activateAccount(app, doctorEmail, doctor.body.temporaryPassword),
-    clinicId: clinic.body.id,
+    clinicId: clinic.id,
     staffId: staff.body.user.id,
     staffToken: await activateAccount(app, staffEmail, staff.body.temporaryPassword),
   };

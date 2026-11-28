@@ -7,7 +7,7 @@ import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { StaffAccess } from '@/components/staff-access';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/controls';
-import { TextArea, TextField } from '@/components/ui/fields';
+import { SelectField, TextArea, TextField } from '@/components/ui/fields';
 import { WindowEditor, type WindowRow } from '@/components/window-editor';
 import { api, errorText } from '@/lib/api';
 import { formatRupees } from '@/lib/datetime';
@@ -18,8 +18,12 @@ type Timing = { weekday: number; open: string; close: string };
 type Clinic = {
   id: string;
   name: string;
-  ownerId: string;
+  ownerId: string | null;
+  managerId?: string | null;
   address: string | null;
+  email?: string | null;
+  phone?: string | null;
+  sharePrescriptions?: boolean;
   specialities: string[];
   timings: Timing[] | null;
   logoUrl: string | null;
@@ -37,6 +41,8 @@ export default function ClinicSettingsPage() {
   const clinicId = params.id;
   const [clinic, setClinic] = useState<Clinic | null>(null);
   const [address, setAddress] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [specialities, setSpecialities] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [timings, setTimings] = useState<WindowRow[]>([]);
@@ -44,28 +50,32 @@ export default function ClinicSettingsPage() {
   const [fee, setFee] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [sharePrescriptions, setSharePrescriptions] = useState(false);
   const [modules, setModules] = useState({ appointments: true, queue: true, records: true, consult: true, billing: true });
   const [smsQuota, setSmsQuota] = useState('');
 
   const isOwner = user?.role === 'DOCTOR' && clinic?.ownerId === user.id;
+  const isManager = Boolean(user?.isClinicManager && clinic?.managerId === user.id);
   const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN';
-  const canEdit = isOwner || isAdmin;
+  const canEdit = isOwner || isAdmin || isManager;
+  const hasDoctor = Boolean(clinic?.ownerId);
+  const canEditAvailability = (isOwner || isAdmin || isManager) && hasDoctor;
 
   useEffect(() => {
     if (!user || user.role === 'PATIENT') return;
     let active = true;
-    Promise.all([
-      api<Clinic>(`/clinics/${clinicId}`),
-      api<AvailabilityResponse>(`/clinics/${clinicId}/availability`),
-    ])
-      .then(([loaded, availability]) => {
+    (async () => {
+      try {
+        const loaded = await api<Clinic>(`/clinics/${clinicId}`);
         if (!active) return;
         setClinic(loaded);
         setAddress(loaded.address ?? '');
+        setEmail(loaded.email ?? '');
+        setPhone(loaded.phone ?? '');
+        setSharePrescriptions(Boolean(loaded.sharePrescriptions));
         setSpecialities(loaded.specialities.join(', '));
         setLogoUrl(loaded.logoUrl ?? '');
         setTimings((loaded.timings ?? []).map((row) => ({ weekday: row.weekday, start: row.open, end: row.close, slotMinutes: 15 })));
-        setWindows(availability.windows.map((row) => ({ ...row })));
         setFee(loaded.consultationFeePaise == null ? '' : String(loaded.consultationFeePaise / 100));
         setModules({
           appointments: loaded.modules?.appointments !== false,
@@ -75,10 +85,16 @@ export default function ClinicSettingsPage() {
           billing: loaded.modules?.billing !== false,
         });
         setSmsQuota(loaded.smsQuota == null ? '' : String(loaded.smsQuota));
-      })
-      .catch((caught) => {
+        if (loaded.ownerId) {
+          const availability = await api<AvailabilityResponse>(`/clinics/${clinicId}/availability`);
+          if (active) setWindows(availability.windows.map((row) => ({ ...row })));
+        } else if (active) {
+          setWindows([]);
+        }
+      } catch (caught) {
         if (active) setError(errorText(caught));
-      });
+      }
+    })();
     return () => {
       active = false;
     };
@@ -111,13 +127,28 @@ export default function ClinicSettingsPage() {
         method: 'PATCH',
         body: JSON.stringify({
           address,
+          email,
+          phone,
           specialities: specialities.split(',').map((item) => item.trim()).filter(Boolean),
           logoUrl,
           timings: timings.length ? timings.map((row) => ({ weekday: row.weekday, open: row.start, close: row.end })) : null,
         }),
       });
       setClinic(updated);
+      setEmail(updated.email ?? '');
+      setPhone(updated.phone ?? '');
     }, t('clinics.profileSaved'));
+  }
+
+  function saveShare(next: boolean) {
+    return run(async () => {
+      const updated = await api<{ id: string; sharePrescriptions: boolean }>(`/clinics/${clinicId}/share-prescriptions`, {
+        method: 'PUT',
+        body: JSON.stringify({ sharePrescriptions: next }),
+      });
+      setSharePrescriptions(updated.sharePrescriptions);
+      setClinic((current) => (current ? { ...current, sharePrescriptions: updated.sharePrescriptions } : current));
+    }, t('clinics.shareSaved'));
   }
 
   function saveFee(event: FormEvent) {
@@ -155,6 +186,8 @@ export default function ClinicSettingsPage() {
           <form className={card} onSubmit={saveProfile}>
             <h2 className="text-lg font-semibold">{t('clinics.profileTitle')}</h2>
             <TextArea label={t('clinics.address')} rows={3} value={address} disabled={!canEdit} onChange={(event) => setAddress(event.target.value)} />
+            <TextField label={t('clinics.email')} type="email" value={email} disabled={!canEdit} onChange={(event) => setEmail(event.target.value)} />
+            <TextField label={t('clinics.phone')} value={phone} disabled={!canEdit} onChange={(event) => setPhone(event.target.value)} />
             <TextField label={`${t('clinics.specialities')} (${t('clinics.specialitiesHint')})`} value={specialities} disabled={!canEdit} onChange={(event) => setSpecialities(event.target.value)} />
             <TextField label={t('clinics.logoUrl')} type="url" value={logoUrl} disabled={!canEdit} onChange={(event) => setLogoUrl(event.target.value)} />
             <div className="space-y-2">
@@ -164,6 +197,24 @@ export default function ClinicSettingsPage() {
             </div>
             {canEdit ? <PrimaryButton type="submit">{t('clinics.saveProfile')}</PrimaryButton> : null}
           </form>
+
+          {canEdit ? (
+            <section className={card}>
+              <h2 className="text-lg font-semibold">{t('clinics.shareTitle')}</h2>
+              <p className="text-sm text-[var(--muted)]">{t('clinics.shareHint')}</p>
+              <Checkbox
+                label={t('clinics.shareLabel')}
+                checked={sharePrescriptions}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setSharePrescriptions(next);
+                  void saveShare(next);
+                }}
+              />
+            </section>
+          ) : null}
+
+          {isManager || isAdmin ? <AccountRequests clinicId={clinicId} /> : null}
 
           {canEdit ? <ShareClinic clinicId={clinicId} /> : null}
 
@@ -196,9 +247,10 @@ export default function ClinicSettingsPage() {
           <form className={card} onSubmit={saveAvailability}>
             <h2 className="text-lg font-semibold">{t('clinics.availabilityTitle')}</h2>
             <p className="text-sm text-[var(--muted)]">{t('clinics.availabilityHint')}</p>
-            {windows.length === 0 ? <p className="text-[var(--muted)]">{t('clinics.noWindows')}</p> : null}
-            <WindowEditor rows={windows} onChange={setWindows} withSlot disabled={!canEdit} />
-            {canEdit ? <PrimaryButton type="submit">{t('clinics.saveAvailability')}</PrimaryButton> : null}
+            {!hasDoctor ? <Notice>{t('clinics.availabilityNeedsDoctor')}</Notice> : null}
+            {hasDoctor && windows.length === 0 ? <p className="text-[var(--muted)]">{t('clinics.noWindows')}</p> : null}
+            <WindowEditor rows={windows} onChange={setWindows} withSlot disabled={!canEditAvailability} />
+            {canEditAvailability ? <PrimaryButton type="submit">{t('clinics.saveAvailability')}</PrimaryButton> : null}
           </form>
 
           {user.role !== 'STAFF' ? (
@@ -273,6 +325,79 @@ export default function ClinicSettingsPage() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function AccountRequests({ clinicId }: { clinicId: string }) {
+  const [role, setRole] = useState<'DOCTOR' | 'STAFF'>('DOCTOR');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [requests, setRequests] = useState<{ id: string; name: string; role: string; approvalStatus: string; email: string | null; mobile: string | null }[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function load() {
+    setRequests(await api(`/clinics/${clinicId}/account-requests`));
+  }
+
+  useEffect(() => {
+    load().catch((caught) => setError(errorText(caught)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await api(`/clinics/${clinicId}/account-requests`, {
+        method: 'POST',
+        body: JSON.stringify({ role, name, email, mobile }),
+      });
+      setNotice(t('clinics.requestSent'));
+      setName('');
+      setEmail('');
+      setMobile('');
+      await load();
+    } catch (caught) {
+      setError(errorText(caught));
+    }
+  }
+
+  return (
+    <section className={card}>
+      <h2 className="text-lg font-semibold">{t('clinics.requestsTitle')}</h2>
+      <p className="text-sm text-[var(--muted)]">{t('clinics.requestsHint')}</p>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {notice ? <Notice>{notice}</Notice> : null}
+      <form className="grid gap-4 md:grid-cols-2" onSubmit={submit}>
+        <SelectField label={t('users.role')} value={role} onChange={(event) => setRole(event.target.value as 'DOCTOR' | 'STAFF')}>
+          <option value="DOCTOR">{t('roles.DOCTOR')}</option>
+          <option value="STAFF">{t('roles.STAFF')}</option>
+        </SelectField>
+        <TextField label={t('common.name')} value={name} onChange={(event) => setName(event.target.value)} required />
+        <TextField label={t('common.email')} type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <TextField label={t('common.mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} />
+        <div className="md:col-span-2">
+          <PrimaryButton type="submit">{t('clinics.requestAccount')}</PrimaryButton>
+        </div>
+      </form>
+      {requests.length === 0 ? (
+        <p className="text-sm text-[var(--muted)]">{t('clinics.requestsEmpty')}</p>
+      ) : (
+        <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+          {requests.map((item) => (
+            <li key={item.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
+              <span>
+                {item.name} · {t(`roles.${item.role}` as 'roles.DOCTOR')}
+              </span>
+              <span className="text-[var(--muted)]">{t(`users.approval.${item.approvalStatus}`)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

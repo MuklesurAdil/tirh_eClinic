@@ -12,10 +12,16 @@ export const AccountCreationCode = {
 
 export type AccountCreationCode = (typeof AccountCreationCode)[keyof typeof AccountCreationCode];
 
+export type AccountCreationContext = {
+  /** STAFF clinic manager may request DOCTOR and STAFF for their own clinic. */
+  isClinicManager?: boolean;
+};
+
 export function decideAccountCreation(
   actorRole: RoleName,
   targetRole: RoleName,
   permissions: readonly string[],
+  context: AccountCreationContext = {},
 ): { allowed: true } | { allowed: false; code: AccountCreationCode } {
   if (targetRole === 'SUPER_ADMIN') {
     return { allowed: false, code: AccountCreationCode.SUPER_ADMIN_SEED_ONLY };
@@ -29,9 +35,9 @@ export function decideAccountCreation(
       : { allowed: false, code: AccountCreationCode.ADMIN_CREATE_FORBIDDEN };
   }
   if (targetRole === 'DOCTOR') {
-    return actorRole === 'SUPER_ADMIN' || actorRole === 'ADMIN'
-      ? { allowed: true }
-      : { allowed: false, code: AccountCreationCode.DOCTOR_CREATE_FORBIDDEN };
+    if (actorRole === 'SUPER_ADMIN' || actorRole === 'ADMIN') return { allowed: true };
+    if (actorRole === 'STAFF' && context.isClinicManager) return { allowed: true };
+    return { allowed: false, code: AccountCreationCode.DOCTOR_CREATE_FORBIDDEN };
   }
   if (targetRole === 'STAFF') {
     if (actorRole === 'SUPER_ADMIN' || actorRole === 'ADMIN') return { allowed: true };
@@ -40,6 +46,7 @@ export function decideAccountCreation(
         ? { allowed: true }
         : { allowed: false, code: AccountCreationCode.STAFF_PERMISSION_REQUIRED };
     }
+    if (actorRole === 'STAFF' && context.isClinicManager) return { allowed: true };
     return { allowed: false, code: AccountCreationCode.ROLE_FORBIDDEN };
   }
   return { allowed: false, code: AccountCreationCode.ROLE_FORBIDDEN };

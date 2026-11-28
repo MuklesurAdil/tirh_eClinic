@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { SlotPicker } from '@/components/slot-picker';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
 import { ConfirmDialog } from '@/components/ui/kit';
 import { api, errorText } from '@/lib/api';
-import { addDays, formatDateTime, formatRupees, todayInIst } from '@/lib/datetime';
+import { addDays, dateInIst, formatDateTime, formatRupees, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { RecordSummary } from '@/lib/records';
 import { useSession } from '@/lib/session';
@@ -27,7 +27,8 @@ type Appointment = {
   patient: { id: string; name: string; mobile: string | null };
   record?: { id: string; kind: 'SELF' | 'DEPENDENT'; name: string } | null;
   startsAt: string;
-  status: 'BOOKED' | 'CANCELLED';
+  endsAt: string;
+  status: 'BOOKED' | 'CANCELLED' | 'NO_SHOW';
   consultationId?: string | null;
 };
 type FoundPatient = { id: string; name: string; mobile: string; records: RecordSummary[] };
@@ -38,6 +39,11 @@ function personLabel(record: RecordSummary): string {
   return record.kind === 'SELF'
     ? t('appointments.forSelf', { name: record.name })
     : t('appointments.forPerson', { name: record.name, relationship: record.relationship ? t(`records.relationship.${record.relationship}`) : '' });
+}
+
+/** Same-day BOOKED stays active even after the slot clock time (doctor may be delayed). */
+function isActionable(appointment: Appointment): boolean {
+  return appointment.status === 'BOOKED' && dateInIst(appointment.startsAt) >= todayInIst();
 }
 
 export default function AppointmentsPage() {
@@ -85,8 +91,9 @@ export default function AppointmentsPage() {
 
   const load = useCallback(async () => {
     if (!user) return;
-    const from = todayInIst();
-    const query = new URLSearchParams({ from, to: addDays(from, 30) });
+    const to = addDays(todayInIst(), 30);
+    const from = addDays(todayInIst(), -7);
+    const query = new URLSearchParams({ from, to });
     // A patient sees their appointments at every clinic. Everyone else sees the chosen clinic.
     if (clinicId && user.role !== 'PATIENT') query.set('clinicId', clinicId);
     try {
@@ -99,6 +106,21 @@ export default function AppointmentsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const { upcoming, recent } = useMemo(() => {
+    const today = todayInIst();
+    const next: Appointment[] = [];
+    const past: Appointment[] = [];
+    for (const appointment of appointments) {
+      if (appointment.status === 'BOOKED' && dateInIst(appointment.startsAt) >= today) {
+        next.push(appointment);
+      } else if (appointment.status === 'NO_SHOW' || appointment.status === 'CANCELLED' || appointment.status === 'BOOKED') {
+        past.push(appointment);
+      }
+    }
+    past.sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
+    return { upcoming: next, recent: past };
+  }, [appointments]);
 
   if (!user) return null;
 
@@ -174,6 +196,51 @@ export default function AppointmentsPage() {
     }
   }
 
+  function renderRow(appointment: Appointment, allowActions: boolean) {
+    return (
+      <li key={appointment.id} className="space-y-3 px-4 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">{formatDateTime(appointment.startsAt)}</p>
+            <p className="text-sm text-[var(--muted)]">
+              {appointment.clinicName}
+              {isPatient && appointment.record?.kind !== 'DEPENDENT' ? '' : ` · ${appointment.record?.name ?? appointment.patient.name}`}
+              {' · '}
+              {t(`appointments.status.${appointment.status}`)}
+            </p>
+          </div>
+          {allowActions && canBook && isActionable(appointment) ? (
+            <div className="flex flex-wrap gap-2">
+              {isPatient ? (
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => joinConsult(appointment.id)}>
+                  {t('consult.fromAppointments')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setMovingId(movingId === appointment.id ? null : appointment.id)}
+              >
+                {movingId === appointment.id ? t('appointments.closePicker') : t('appointments.reschedule')}
+              </Button>
+              <Button type="button" variant="danger" disabled={busy} onClick={() => setPendingCancel(appointment)}>
+                {t('appointments.cancel')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        {movingId === appointment.id ? (
+          <SlotPicker
+            clinicId={appointment.clinicId}
+            onPick={(startsAt) => move(appointment.id, startsAt)}
+            busy={busy}
+            refreshKey={version}
+          />
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageTitle title={t('appointments.title')} intro={t('appointments.intro')} />
@@ -242,55 +309,26 @@ export default function AppointmentsPage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t('appointments.upcoming')}</h2>
-        {appointments.length === 0 ? (
+        {upcoming.length === 0 ? (
           <p className="text-[var(--muted)]">{t('appointments.empty')}</p>
         ) : (
           <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
-            {appointments.map((appointment) => (
-              <li key={appointment.id} className="space-y-3 px-4 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium">{formatDateTime(appointment.startsAt)}</p>
-                    <p className="text-sm text-[var(--muted)]">
-                      {appointment.clinicName}
-                      {isPatient && appointment.record?.kind !== 'DEPENDENT' ? '' : ` · ${appointment.record?.name ?? appointment.patient.name}`}
-                      {' · '}
-                      {t(`appointments.status.${appointment.status}`)}
-                    </p>
-                  </div>
-                  {canBook && appointment.status === 'BOOKED' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {isPatient ? (
-                        <Button type="button" variant="secondary" disabled={busy} onClick={() => joinConsult(appointment.id)}>
-                          {t('consult.fromAppointments')}
-                        </Button>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setMovingId(movingId === appointment.id ? null : appointment.id)}
-                      >
-                        {movingId === appointment.id ? t('appointments.closePicker') : t('appointments.reschedule')}
-                      </Button>
-                      <Button type="button" variant="danger" disabled={busy} onClick={() => setPendingCancel(appointment)}>
-                        {t('appointments.cancel')}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-                {movingId === appointment.id ? (
-                  <SlotPicker
-                    clinicId={appointment.clinicId}
-                    onPick={(startsAt) => move(appointment.id, startsAt)}
-                    busy={busy}
-                    refreshKey={version}
-                  />
-                ) : null}
-              </li>
-            ))}
+            {upcoming.map((appointment) => renderRow(appointment, true))}
           </ul>
         )}
       </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">{t('appointments.recent')}</h2>
+        {recent.length === 0 ? (
+          <p className="text-[var(--muted)]">{t('appointments.emptyRecent')}</p>
+        ) : (
+          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+            {recent.map((appointment) => renderRow(appointment, false))}
+          </ul>
+        )}
+      </section>
+
       <ConfirmDialog
         open={pendingCancel !== null}
         title={t('appointments.cancel')}

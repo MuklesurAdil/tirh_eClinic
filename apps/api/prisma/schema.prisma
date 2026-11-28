@@ -30,6 +30,7 @@ enum OtpPurpose {
 enum AppointmentStatus {
   BOOKED
   CANCELLED
+  NO_SHOW
 }
 
 enum QueueStatus {
@@ -98,6 +99,18 @@ enum PrescriptionStatus {
   ISSUED
 }
 
+enum AccountApproval {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PrescriptionFormat {
+  CLASSIC
+  COMPACT
+  LETTERHEAD
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        RoleName @unique
@@ -125,6 +138,10 @@ model User {
   isActive            Boolean   @default(true)
   /// Homoeopathy / medical registration number. Snapshotted onto every prescription.
   registrationNumber  String?
+  /// PENDING accounts cannot sign in until an Admin or Super Admin approves them.
+  approvalStatus      AccountApproval @default(APPROVED)
+  /// Clinic manager: STAFF who can request doctor/staff for their clinic only.
+  isClinicManager     Boolean   @default(false)
   createdById         String?
   createdBy           User?     @relation("UserCreatedBy", fields: [createdById], references: [id])
   createdUsers        User[]    @relation("UserCreatedBy")
@@ -132,6 +149,7 @@ model User {
   updatedAt           DateTime  @updatedAt
 
   ownedClinics   Clinic[]         @relation("ClinicOwner")
+  managedClinic  Clinic?          @relation("ClinicManager")
   clinicsCreated Clinic[]         @relation("ClinicCreatedBy")
   memberships    ClinicMember[]
   permissions    UserPermission[] @relation("PermissionSubject")
@@ -157,6 +175,7 @@ model User {
   consultationsAsPatient Consultation[]           @relation("ConsultationPatient")
   consultMessages        ConsultationMessage[]    @relation("ConsultMessageSender")
   prescriptionsWritten   Prescription[]           @relation("PrescriptionDoctor")
+  prescriptionTemplates  PrescriptionTemplate[]   @relation("PrescriptionTemplateOwner")
   favouriteMedicines     DoctorFavouriteMedicine[] @relation("FavouriteOwner")
   patientImportsCreated  PatientImport[]           @relation("PatientImportCreatedBy")
   importedPatientsCreated ImportedPatient[]        @relation("ImportedPatientCreatedBy")
@@ -169,14 +188,19 @@ model User {
 
   @@index([roleId])
   @@index([createdById])
+  @@index([approvalStatus])
   @@map("users")
 }
 
 model Clinic {
   id          String         @id @default(cuid())
   name        String
-  ownerId     String
-  owner       User           @relation("ClinicOwner", fields: [ownerId], references: [id])
+  /// Set when the first doctor for this clinic is approved. Null until then.
+  ownerId     String?
+  owner       User?          @relation("ClinicOwner", fields: [ownerId], references: [id])
+  /// Clinic manager login created with the clinic. One manager per clinic.
+  managerId   String?        @unique
+  manager     User?          @relation("ClinicManager", fields: [managerId], references: [id])
   createdById String?
   createdBy   User?          @relation("ClinicCreatedBy", fields: [createdById], references: [id])
   isActive    Boolean        @default(true)
@@ -185,12 +209,16 @@ model Clinic {
   members     ClinicMember[]
 
   address              String?
+  email                String?
+  phone                String?
   specialities         String[] @default([])
   /// Display opening hours: [{ weekday, open: "HH:MM", close: "HH:MM" }] in Asia/Kolkata.
   timings              Json?
   logoUrl              String?
   /// Fixed consultation fee in paise, set by the owning doctor. Copied onto each invoice.
   consultationFeePaise Int?
+  /// When true, other clinics that already see this patient may read issued prescriptions.
+  sharePrescriptions   Boolean @default(false)
   /// Which product areas this clinic may use. Missing keys stay on.
   modules              Json    @default("{\"appointments\":true,\"queue\":true,\"records\":true,\"consult\":true,\"billing\":true}")
   /// Monthly SMS cap. Null means unlimited.
@@ -547,6 +575,25 @@ model DoctorFavouriteMedicine {
   @@map("doctor_favourite_medicines")
 }
 
+/// Doctor-owned print layouts for issued prescriptions.
+model PrescriptionTemplate {
+  id         String              @id @default(cuid())
+  doctorId   String
+  doctor     User                @relation("PrescriptionTemplateOwner", fields: [doctorId], references: [id])
+  name       String
+  format     PrescriptionFormat  @default(CLASSIC)
+  headerText String?
+  footerText String?
+  isDefault  Boolean             @default(false)
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  prescriptions Prescription[]
+
+  @@index([doctorId])
+  @@map("prescription_templates")
+}
+
 model Prescription {
   id                       String             @id @default(cuid())
   clinicId                 String
@@ -559,6 +606,8 @@ model Prescription {
   doctor                   User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id])
   /// Snapshot of the doctor's registration number at issue time (Telemedicine Practice Guidelines).
   doctorRegistrationNumber String?
+  templateId               String?
+  template                 PrescriptionTemplate? @relation(fields: [templateId], references: [id])
   status                   PrescriptionStatus @default(DRAFT)
   notesEncrypted           String?
   /// Object key for the generated PDF in storage. Set when issued.
@@ -573,6 +622,7 @@ model Prescription {
   @@index([recordId, createdAt])
   @@index([visitId])
   @@index([clinicId])
+  @@index([templateId])
   @@map("prescriptions")
 }
 

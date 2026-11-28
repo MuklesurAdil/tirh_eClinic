@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -70,7 +71,10 @@ export class UsersService {
   }
 
   async list(actor: AuthenticatedUser) {
-    if (actor.role === 'STAFF' || actor.role === 'PATIENT') {
+    if (actor.role === 'PATIENT') {
+      throw new ForbiddenException({ message: 'You cannot manage users', code: 'ROLE_FORBIDDEN' });
+    }
+    if (actor.role === 'STAFF' && !actor.isClinicManager) {
       throw new ForbiddenException({ message: 'You cannot manage users', code: 'ROLE_FORBIDDEN' });
     }
     if (actor.role === 'DOCTOR' && !actor.permissions.includes(PERMISSIONS.CAN_CREATE_STAFF)) {
@@ -83,6 +87,97 @@ export class UsersService {
       take: 500,
     });
     return users.map(toPublicUser);
+  }
+
+  async listPending(actor: AuthenticatedUser) {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new ForbiddenException({ message: 'Only an Admin or Super Admin can review account requests', code: 'ROLE_FORBIDDEN' });
+    }
+    const users = await this.prisma.user.findMany({
+      where: {
+        approvalStatus: 'PENDING',
+        role: { name: { in: ['DOCTOR', 'STAFF'] } },
+      },
+      include: userAccessInclude,
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    });
+    return users.map(toPublicUser);
+  }
+
+  async decideApproval(
+    actor: AuthenticatedUser,
+    userId: string,
+    decision: 'APPROVE' | 'REJECT',
+    meta: RequestMeta,
+  ) {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new ForbiddenException({ message: 'Only an Admin or Super Admin can review account requests', code: 'ROLE_FORBIDDEN' });
+    }
+    const target = await this.findUser(userId);
+    if (target.approvalStatus !== 'PENDING') {
+      throw new BadRequestException({ message: 'This account is not waiting for approval', code: 'NOT_PENDING' });
+    }
+    if (target.role.name !== 'DOCTOR' && target.role.name !== 'STAFF') {
+      throw new BadRequestException({ message: 'Only doctor and staff requests can be approved', code: 'ROLE_FORBIDDEN' });
+    }
+
+    const clinicId = target.memberships[0]?.clinicId ?? null;
+
+    if (decision === 'REJECT') {
+      const user = await this.prisma.user.update({
+        where: { id: target.id },
+        data: { approvalStatus: 'REJECTED', isActive: false },
+        include: userAccessInclude,
+      });
+      meta.hint.action = 'ACCOUNT_REJECT';
+      meta.hint.actorId = actor.id;
+      meta.hint.entityType = 'User';
+      meta.hint.entityId = user.id;
+      meta.hint.clinicId = clinicId;
+      return { user: toPublicUser(user) };
+    }
+
+    if (target.role.name === 'DOCTOR') {
+      if (!clinicId) {
+        throw new BadRequestException({ message: 'This doctor request has no clinic', code: 'CLINIC_REQUIRED' });
+      }
+      const clinic = await this.prisma.clinic.findUniqueOrThrow({ where: { id: clinicId } });
+      if (clinic.ownerId && clinic.ownerId !== target.id) {
+        throw new ConflictException({
+          message: 'This clinic already has a doctor',
+          code: 'DOCTOR_ALREADY_ASSIGNED',
+        });
+      }
+    }
+
+    const temporaryPassword = generateTemporaryPassword();
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: target.id },
+        data: {
+          approvalStatus: 'APPROVED',
+          isActive: true,
+          mustChangePassword: true,
+          passwordHash: await hashPassword(temporaryPassword),
+        },
+        include: userAccessInclude,
+      });
+      if (target.role.name === 'DOCTOR' && clinicId) {
+        await tx.clinic.update({
+          where: { id: clinicId },
+          data: { ownerId: target.id },
+        });
+      }
+      return updated;
+    });
+
+    meta.hint.action = 'ACCOUNT_APPROVE';
+    meta.hint.actorId = actor.id;
+    meta.hint.entityType = 'User';
+    meta.hint.entityId = user.id;
+    meta.hint.clinicId = clinicId;
+    return { user: toPublicUser(user), temporaryPassword };
   }
 
   async get(actor: AuthenticatedUser, userId: string) {
@@ -222,7 +317,11 @@ export class UsersService {
   async clinicStaff(actor: AuthenticatedUser, clinicId: string) {
     await this.clinicScope.assertCanAccess(actor, clinicId);
     const staff = await this.prisma.user.findMany({
-      where: { role: { name: 'STAFF' }, memberships: { some: { clinicId } } },
+      where: {
+        role: { name: 'STAFF' },
+        isClinicManager: false,
+        memberships: { some: { clinicId } },
+      },
       include: userAccessInclude,
       orderBy: { name: 'asc' },
     });
@@ -278,6 +377,14 @@ export class UsersService {
   private listWhere(actor: AuthenticatedUser) {
     if (actor.role === 'SUPER_ADMIN') return {};
     if (actor.role === 'ADMIN') return { role: { name: { not: 'SUPER_ADMIN' as RoleName } } };
+    if (actor.role === 'STAFF' && actor.isClinicManager) {
+      return {
+        OR: [
+          { id: actor.id },
+          { memberships: { some: { clinic: { managerId: actor.id } } } },
+        ],
+      };
+    }
     return {
       OR: [
         { id: actor.id },

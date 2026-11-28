@@ -9,4 +9,6 @@ export type AuthenticatedUser = {
   email: string | null;
   mobile: string | null;
   name: string;
+  isClinicManager: boolean;
+  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
 };

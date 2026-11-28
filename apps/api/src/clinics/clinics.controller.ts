@@ -2,14 +2,18 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Req } from '@nestjs/com
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
+  createAccountRequestSchema,
   createClinicSchema,
   setAvailabilitySchema,
   setConsultationFeeSchema,
+  setSharePrescriptionsSchema,
   updateClinicProfileSchema,
   updateClinicSchema,
+  type CreateAccountRequestInput,
   type CreateClinicInput,
   type SetAvailabilityInput,
   type SetConsultationFeeInput,
+  type SetSharePrescriptionsInput,
   type UpdateClinicInput,
   type UpdateClinicProfileInput,
 } from '@eclinic/shared';
@@ -77,8 +81,25 @@ export class ClinicsController {
     return this.clinics.update(actor, id, dto, requestMeta(req));
   }
 
+  @Post(':id/account-requests')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'STAFF')
+  requestAccount(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(createAccountRequestSchema)) dto: CreateAccountRequestInput,
+    @Req() req: Request,
+  ) {
+    return this.clinics.requestAccount(actor, id, dto, requestMeta(req));
+  }
+
+  @Get(':id/account-requests')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'STAFF')
+  listAccountRequests(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) {
+    return this.clinics.listAccountRequests(actor, id);
+  }
+
   @Patch(':id/profile')
-  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR', 'STAFF')
   updateProfile(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
@@ -86,6 +107,17 @@ export class ClinicsController {
     @Req() req: Request,
   ) {
     return this.settings.updateProfile(actor, id, dto, requestMeta(req));
+  }
+
+  @Put(':id/share-prescriptions')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR', 'STAFF')
+  setShare(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(setSharePrescriptionsSchema)) dto: SetSharePrescriptionsInput,
+    @Req() req: Request,
+  ) {
+    return this.settings.setSharePrescriptions(actor, id, dto.sharePrescriptions, requestMeta(req));
   }
 
   /** The consultation fee is the owning doctor's decision, so no admin role is listed. */
@@ -107,7 +139,7 @@ export class ClinicsController {
   }
 
   @Put(':id/availability')
-  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR', 'STAFF')
   setAvailability(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,

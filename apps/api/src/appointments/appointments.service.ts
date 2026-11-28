@@ -12,6 +12,7 @@ import {
   istToUtc,
   normalizeIndianMobile,
   todayInIst,
+  utcToIst,
   type BookAppointmentInput,
   type ListAppointmentsQuery,
   type SlotsQuery,
@@ -38,6 +39,7 @@ const appointmentInclude = {
   clinic: { select: { id: true, name: true, ownerId: true, isActive: true } },
   patient: { select: { id: true, name: true, mobile: true } },
   record: { select: { id: true, kind: true, name: true } },
+  visit: { select: { id: true } },
 } satisfies Prisma.AppointmentInclude;
 
 type AppointmentRow = Prisma.AppointmentGetPayload<{ include: typeof appointmentInclude }>;
@@ -63,10 +65,10 @@ export class AppointmentsService {
       where: { id: clinicId, isActive: true },
       select: { id: true, name: true, ownerId: true, isActive: true, modules: true },
     });
-    if (!clinic || !readModules(clinic.modules).appointments) {
+    if (!clinic || !clinic.ownerId || !readModules(clinic.modules).appointments) {
       throw new NotFoundException({ message: 'Clinic not found', code: 'CLINIC_NOT_FOUND' });
     }
-    return this.buildSlots(clinic, date);
+    return this.buildSlots({ ...clinic, ownerId: clinic.ownerId }, date);
   }
 
   private async buildSlots(clinic: ClinicRow, date: string) {
@@ -122,6 +124,8 @@ export class AppointmentsService {
       where.clinicId = query.clinicId;
     }
 
+    await this.expireMissed(where);
+
     const rows = await this.prisma.appointment.findMany({
       where,
       include: appointmentInclude,
@@ -137,6 +141,20 @@ export class AppointmentsService {
       meta.hint.clinicId = query.clinicId ?? null;
     }
     return rows.map((row) => this.present(row));
+  }
+
+  /**
+   * Marks BOOKED appointments from a previous IST day as NO_SHOW.
+   * Same-day bookings stay active so a delayed doctor can still admit the patient.
+   */
+  async expireMissed(scope: Prisma.AppointmentWhereInput = {}) {
+    const startOfTodayIst = istToUtc(todayInIst(), 0);
+    await this.prisma.appointment.updateMany({
+      where: {
+        AND: [scope, { status: 'BOOKED', endsAt: { lt: startOfTodayIst } }],
+      },
+      data: { status: 'NO_SHOW' },
+    });
   }
 
   async book(actor: AuthenticatedUser, dto: BookAppointmentInput, meta: RequestMeta) {
@@ -177,17 +195,30 @@ export class AppointmentsService {
     if (!current.clinic.isActive) {
       throw new ConflictException({ message: 'This clinic is not taking bookings', code: 'CLINIC_INACTIVE' });
     }
+    if (!current.clinic.ownerId) {
+      throw new BadRequestException({
+        message: 'This clinic does not have an approved doctor yet',
+        code: 'DOCTOR_NOT_ASSIGNED',
+      });
+    }
+    const ownerId = current.clinic.ownerId;
+    const clinicRow: ClinicRow = {
+      id: current.clinic.id,
+      name: current.clinic.name,
+      ownerId,
+      isActive: current.clinic.isActive,
+    };
     const startsAt = new Date(startsAtInput);
     if (startsAt.getTime() === current.startsAt.getTime()) {
       throw new BadRequestException({ message: 'Choose a different time', code: 'SAME_SLOT' });
     }
-    const slot = await this.requireBookableSlot(current.clinic, startsAt);
+    const slot = await this.requireBookableSlot(clinicRow, startsAt);
 
     const updated = await this.guardSlotConflict(() =>
-      this.withDoctorLock(current.clinic.ownerId, async (tx) => {
+      this.withDoctorLock(ownerId, async (tx) => {
         await this.assertFree(
           tx,
-          current.clinic.ownerId,
+          ownerId,
           { patientId: current.patientId, recordId: current.recordId },
           slot,
           current.id,
@@ -195,7 +226,7 @@ export class AppointmentsService {
         return tx.appointment.update({
           where: { id: current.id },
           data: {
-            doctorId: current.clinic.ownerId,
+            doctorId: ownerId,
             startsAt: slot.startsAt,
             endsAt: slot.endsAt,
             reminderSentAt: null,
@@ -263,6 +294,7 @@ export class AppointmentsService {
       startsAt: row.startsAt.toISOString(),
       endsAt: row.endsAt.toISOString(),
       status: row.status,
+      visitId: row.visit?.id ?? null,
       cancelledAt: row.cancelledAt ? row.cancelledAt.toISOString() : null,
     };
   }
@@ -277,12 +309,18 @@ export class AppointmentsService {
 
   /** Patients may book any active clinic. Everyone else is limited to their own clinics. */
   private async clinicForBooking(actor: AuthenticatedUser, clinicId: string): Promise<ClinicRow> {
-    if (actor.role === 'PATIENT') {
-      const clinic = await this.prisma.clinic.findFirst({ where: { id: clinicId, isActive: true } });
-      if (!clinic) throw new NotFoundException({ message: 'Clinic not found', code: 'CLINIC_NOT_FOUND' });
-      return clinic;
+    const clinic =
+      actor.role === 'PATIENT'
+        ? await this.prisma.clinic.findFirst({ where: { id: clinicId, isActive: true } })
+        : await this.scope.assertCanAccess(actor, clinicId);
+    if (!clinic) throw new NotFoundException({ message: 'Clinic not found', code: 'CLINIC_NOT_FOUND' });
+    if (!clinic.ownerId) {
+      throw new BadRequestException({
+        message: 'This clinic does not have an approved doctor yet',
+        code: 'DOCTOR_NOT_ASSIGNED',
+      });
     }
-    return this.scope.assertCanAccess(actor, clinicId);
+    return { id: clinic.id, name: clinic.name, ownerId: clinic.ownerId, isActive: clinic.isActive };
   }
 
   private async resolvePatient(actor: AuthenticatedUser, requestedId?: string): Promise<string> {
@@ -337,6 +375,7 @@ export class AppointmentsService {
   }
 
   private async loadForChange(actor: AuthenticatedUser, appointmentId: string): Promise<AppointmentRow> {
+    await this.expireMissed({ id: appointmentId });
     const appointment = await this.prisma.appointment.findUnique({
       where: { id: appointmentId },
       include: appointmentInclude,
@@ -349,11 +388,15 @@ export class AppointmentsService {
   }
 
   private assertChangeable(appointment: AppointmentRow) {
+    if (appointment.status === 'NO_SHOW') {
+      throw new ConflictException({ message: 'This appointment was marked as a no-show', code: 'APPOINTMENT_NO_SHOW' });
+    }
     if (appointment.status !== 'BOOKED') {
       throw new ConflictException({ message: 'This appointment is no longer booked', code: 'NOT_BOOKED' });
     }
-    if (appointment.startsAt.getTime() <= Date.now()) {
-      throw new ConflictException({ message: 'This appointment has already started', code: 'APPOINTMENT_PAST' });
+    // Same-day slots stay changeable even after the clock time passes (doctor delay).
+    if (utcToIst(appointment.startsAt).date < todayInIst()) {
+      throw new ConflictException({ message: 'This appointment has already passed', code: 'APPOINTMENT_PAST' });
     }
   }
 

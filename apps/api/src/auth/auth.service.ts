@@ -79,6 +79,18 @@ export class AuthService implements OnModuleInit {
     if (!user.isActive) {
       throw new UnauthorizedException({ message: 'This account is inactive', code: 'ACCOUNT_INACTIVE' });
     }
+    if (user.approvalStatus === 'PENDING') {
+      throw new UnauthorizedException({
+        message: 'This account is waiting for approval',
+        code: 'ACCOUNT_PENDING',
+      });
+    }
+    if (user.approvalStatus === 'REJECTED') {
+      throw new UnauthorizedException({
+        message: 'This account request was rejected',
+        code: 'ACCOUNT_REJECTED',
+      });
+    }
 
     await this.prisma.user.update({
       where: { id: user.id },
@@ -168,6 +180,12 @@ export class AuthService implements OnModuleInit {
     const user = await this.prisma.user.findFirst({ where: { mobile }, include: userAccessInclude });
     if (!user || !user.isActive) {
       throw new UnauthorizedException({ message: 'The verification code is incorrect', code: 'OTP_INVALID' });
+    }
+    if (user.approvalStatus === 'PENDING') {
+      throw new UnauthorizedException({ message: 'This account is waiting for approval', code: 'ACCOUNT_PENDING' });
+    }
+    if (user.approvalStatus === 'REJECTED') {
+      throw new UnauthorizedException({ message: 'This account request was rejected', code: 'ACCOUNT_REJECTED' });
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
     meta.hint.actorId = user.id;

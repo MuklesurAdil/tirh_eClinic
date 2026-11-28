@@ -47,9 +47,32 @@ export const doctorProfileSchema = z
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), { message: 'No changes provided' });
 
+export const prescriptionFormatSchema = z.enum(['CLASSIC', 'COMPACT', 'LETTERHEAD']);
+
+export const createPrescriptionTemplateSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  format: prescriptionFormatSchema,
+  headerText: z.string().trim().max(500).optional().or(z.literal('')),
+  footerText: z.string().trim().max(500).optional().or(z.literal('')),
+  isDefault: z.boolean().optional(),
+});
+
+export const updatePrescriptionTemplateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).optional(),
+    format: prescriptionFormatSchema.optional(),
+    headerText: z.string().trim().max(500).nullable().optional().or(z.literal('')),
+    footerText: z.string().trim().max(500).nullable().optional().or(z.literal('')),
+    isDefault: z.boolean().optional(),
+  })
+  .refine((value) => Object.values(value).some((item) => item !== undefined), { message: 'No changes provided' });
+
 export type PrescriptionItemInput = z.infer<typeof prescriptionItemSchema>;
 export type CreatePrescriptionInput = z.infer<typeof createPrescriptionSchema>;
 export type UpdatePrescriptionInput = z.infer<typeof updatePrescriptionSchema>;
 export type MedicineSearchQuery = z.infer<typeof medicineSearchQuerySchema>;
 export type FavouriteMedicineInput = z.infer<typeof favouriteMedicineSchema>;
 export type DoctorProfileInput = z.infer<typeof doctorProfileSchema>;
+export type PrescriptionFormat = z.infer<typeof prescriptionFormatSchema>;
+export type CreatePrescriptionTemplateInput = z.infer<typeof createPrescriptionTemplateSchema>;
+export type UpdatePrescriptionTemplateInput = z.infer<typeof updatePrescriptionTemplateSchema>;

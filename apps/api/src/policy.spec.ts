@@ -18,6 +18,9 @@ describe('account creation policy', () => {
     expect(decideAccountCreation('DOCTOR', 'STAFF', [PERMISSIONS.CAN_CREATE_STAFF]).allowed).toBe(true);
     expect(decideAccountCreation('DOCTOR', 'DOCTOR', [PERMISSIONS.CAN_CREATE_STAFF]).allowed).toBe(false);
     expect(decideAccountCreation('STAFF', 'STAFF', [PERMISSIONS.CAN_CREATE_STAFF]).allowed).toBe(false);
+    expect(decideAccountCreation('STAFF', 'DOCTOR', [], { isClinicManager: true }).allowed).toBe(true);
+    expect(decideAccountCreation('STAFF', 'STAFF', [], { isClinicManager: true }).allowed).toBe(true);
+    expect(decideAccountCreation('STAFF', 'DOCTOR', []).allowed).toBe(false);
   });
 });
 

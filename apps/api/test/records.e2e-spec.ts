@@ -5,6 +5,7 @@ import {
   addDependent,
   auth,
   createAdmin,
+  createOwnedClinic,
   createPatient,
   createTestApp,
   delegate,
@@ -246,16 +247,12 @@ describe('patient records', () => {
     });
 
     it('lets one doctor own a record view across two of their clinics', async () => {
-      const second = await request(server())
-        .post('/clinics')
-        .set(auth(superToken))
-        .send({ name: 'Clinic a2', ownerId: a.doctorId });
-      expect(second.status).toBe(201);
+      const second = await createOwnedClinic(app, superToken, 'Clinic a2', a.doctorId, 'a2');
       await startVisit(app, a.doctorToken, recordId, a.clinicId);
-      await startVisit(app, a.doctorToken, recordId, second.body.id);
+      await startVisit(app, a.doctorToken, recordId, second.id);
       const visits = await get(`/records/${recordId}/visits`, a.doctorToken);
       expect(visits.body).toHaveLength(2);
-      const narrowed = await get(`/records/${recordId}/visits?clinicId=${second.body.id}`, a.doctorToken);
+      const narrowed = await get(`/records/${recordId}/visits?clinicId=${second.id}`, a.doctorToken);
       expect(narrowed.body).toHaveLength(1);
     });
   });

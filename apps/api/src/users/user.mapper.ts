@@ -21,6 +21,8 @@ export type PublicUser = {
   permissions: string[];
   clinicIds: string[];
   registrationNumber: string | null;
+  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  isClinicManager: boolean;
 };
 
 export function toPublicUser(user: UserWithAccess): PublicUser {
@@ -39,6 +41,8 @@ export function toPublicUser(user: UserWithAccess): PublicUser {
     permissions: user.permissions.map((item) => item.permission.key),
     clinicIds: [...new Set(clinicIds)],
     registrationNumber: user.registrationNumber,
+    approvalStatus: user.approvalStatus,
+    isClinicManager: user.isClinicManager,
   };
 }
 

@@ -16,10 +16,14 @@ export class ClinicScopeService {
     return clinic;
   }
 
-  async canAccess(user: AuthenticatedUser, clinic: { id: string; ownerId: string }): Promise<boolean> {
+  async canAccess(
+    user: AuthenticatedUser,
+    clinic: { id: string; ownerId: string | null; managerId?: string | null },
+  ): Promise<boolean> {
     if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') return true;
     if (user.role === 'DOCTOR') return clinic.ownerId === user.id;
     if (user.role === 'STAFF') {
+      if (user.isClinicManager && clinic.managerId === user.id) return true;
       const membership = await this.prisma.clinicMember.findFirst({ where: { userId: user.id, clinicId: clinic.id } });
       return Boolean(membership);
     }

@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
+  approveAccountSchema,
   clinicStaffQuerySchema,
   createUserSchema,
   doctorProfileSchema,
   staffPermissionsSchema,
   updateUserSchema,
+  type ApproveAccountInput,
   type ClinicStaffQuery,
   type CreateUserInput,
   type DoctorProfileInput,
@@ -41,9 +43,15 @@ export class UsersController {
   }
 
   @Get()
-  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR')
+  @Roles('SUPER_ADMIN', 'ADMIN', 'DOCTOR', 'STAFF')
   list(@CurrentUser() actor: AuthenticatedUser) {
     return this.users.list(actor);
+  }
+
+  @Get('pending')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  listPending(@CurrentUser() actor: AuthenticatedUser) {
+    return this.users.listPending(actor);
   }
 
   @Post()
@@ -54,6 +62,18 @@ export class UsersController {
     @Req() req: Request,
   ) {
     return this.users.create(actor, dto, requestMeta(req));
+  }
+
+  @HttpCode(200)
+  @Post(':id/approval')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  decideApproval(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(approveAccountSchema)) dto: ApproveAccountInput,
+    @Req() req: Request,
+  ) {
+    return this.users.decideApproval(actor, id, dto.decision, requestMeta(req));
   }
 
   @HttpCode(200)

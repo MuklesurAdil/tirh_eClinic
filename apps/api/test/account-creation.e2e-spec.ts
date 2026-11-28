@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { activateAccount, auth, createTestApp, loginSuper, prisma, resetDatabase } from './harness';
+import { activateAccount, auth, createOwnedClinic, createTestApp, loginSuper, prisma, resetDatabase } from './harness';
 
 describe('account creation rules', () => {
   let app: INestApplication;
@@ -46,18 +46,14 @@ describe('account creation rules', () => {
       (await request(server).post('/users').set(auth(superToken)).send({ role: 'PATIENT', name: 'Pat', mobile: '9830000199' })).status,
     ).toBe(403);
 
-    const clinic = await request(server)
-      .post('/clinics')
-      .set(auth(superToken))
-      .send({ name: 'TIRH Kolkata', ownerId: doctor.body.user.id });
-    expect(clinic.status).toBe(201);
+    const clinic = await createOwnedClinic(app, superToken, 'TIRH Kolkata', doctor.body.user.id, 'kol');
 
     const doctorToken = await activateAccount(app, 'anita@test.local', doctor.body.temporaryPassword);
     const denied = await request(server).post('/users').set(auth(doctorToken)).send({
       role: 'STAFF',
       name: 'Riya Nandi',
       email: 'riya@test.local',
-      clinicId: clinic.body.id,
+      clinicId: clinic.id,
     });
     expect(denied.status).toBe(403);
     expect(denied.body.code).toBe('STAFF_PERMISSION_REQUIRED');
@@ -69,10 +65,10 @@ describe('account creation rules', () => {
       role: 'STAFF',
       name: 'Riya Nandi',
       email: 'riya@test.local',
-      clinicId: clinic.body.id,
+      clinicId: clinic.id,
     });
     expect(staff.status).toBe(201);
-    expect(staff.body.user.clinicIds).toEqual([clinic.body.id]);
+    expect(staff.body.user.clinicIds).toEqual([clinic.id]);
     expect(typeof staff.body.temporaryPassword).toBe('string');
 
     expect(
@@ -86,7 +82,7 @@ describe('account creation rules', () => {
           role: 'STAFF',
           name: 'Nope',
           email: 'nope@test.local',
-          clinicId: clinic.body.id,
+          clinicId: clinic.id,
         })
       ).status,
     ).toBe(403);

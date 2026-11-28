@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
-import { addDaysToDate, istToUtc, todayInIst, type ClinicReportQuery } from '@eclinic/shared';
+import { addDaysToDate, istToUtc, todayInIst, utcToIst, type ClinicReportQuery } from '@eclinic/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { ClinicScopeService } from '../clinics/clinic-scope.service';
 import type { RequestMeta } from '../common/request-meta';
@@ -74,7 +74,7 @@ export class ReportsService {
       where: { id: query.clinicId },
       select: { owner: { select: { email: true, name: true } } },
     });
-    if (!clinic.owner.email) throw new BadRequestException({ message: 'The doctor has no email address', code: 'NO_EMAIL' });
+    if (!clinic.owner?.email) throw new BadRequestException({ message: 'The doctor has no email address', code: 'NO_EMAIL' });
     await this.email.send({ to: clinic.owner.email, subject: `Clinic report ${report.from} to ${report.to}`, text: this.letter(report) });
     markAudit(meta, actor, { action: 'CLINIC_REPORT_EMAIL', entityType: 'Clinic', entityId: query.clinicId, clinicId: query.clinicId });
     return { sent: true };
@@ -141,7 +141,7 @@ export class ReportsService {
         where: { id: clinic.id, OR: notSentToday },
         data: { reportSentOn: today },
       });
-      if (claimed.count !== 1 || !clinic.owner.email) continue;
+      if (claimed.count !== 1 || !clinic.owner?.email) continue;
       const report = await this.buildClinic(clinic.id, yesterday, yesterday);
       await this.email.send({
         to: clinic.owner.email,
@@ -183,7 +183,11 @@ export class ReportsService {
       visits,
       revenuePaise: revenue._sum.amountPaise ?? 0,
       attended: appointments.filter((row) => row.visit).length,
-      noShows: appointments.filter((row) => row.status === 'BOOKED' && !row.visit && row.startsAt < now).length,
+      noShows: appointments.filter((row) => {
+        if (row.status === 'NO_SHOW') return true;
+        // Same-day BOOKED is not a no-show yet (doctor may still see the patient).
+        return row.status === 'BOOKED' && !row.visit && utcToIst(row.startsAt).date < todayInIst(now);
+      }).length,
       cancelled: appointments.filter((row) => row.status === 'CANCELLED').length,
       newPatients: inPeriod.size - returningPatients,
       returningPatients,

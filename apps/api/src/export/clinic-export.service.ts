@@ -25,10 +25,12 @@ export class ClinicExportService {
     const clinic = await this.scope.assertCanAccess(actor, clinicId);
     const [owner, members, availability, appointments, visits, vitals, allergies, attachments, templates, submissions, consultations, prescriptions, invoices, queue, audit, messages, importedPatients] =
       await Promise.all([
-        this.prisma.user.findUniqueOrThrow({
-          where: { id: clinic.ownerId },
-          select: { id: true, name: true, email: true, mobile: true, registrationNumber: true },
-        }),
+        clinic.ownerId
+          ? this.prisma.user.findUniqueOrThrow({
+              where: { id: clinic.ownerId },
+              select: { id: true, name: true, email: true, mobile: true, registrationNumber: true },
+            })
+          : Promise.resolve(null),
         this.prisma.clinicMember.findMany({
           where: { clinicId },
           select: { user: { select: { id: true, name: true, email: true, mobile: true, isActive: true } } },

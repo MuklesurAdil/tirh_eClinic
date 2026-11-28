@@ -1,16 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Notice } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { DateField } from '@/components/ui/fields';
 import { api, errorText } from '@/lib/api';
-import { addDays, formatTime, todayInIst } from '@/lib/datetime';
+import { cn } from '@/lib/cn';
+import { addDays, formatDayMonth, formatTime, hourInIst, startOfWeekMonday, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 
 type Slot = { startsAt: string; endsAt: string; available: boolean };
 
-/** Date field plus the day's slots for one clinic. Picking a slot calls onPick with its UTC instant. */
+const WEEKDAY_KEYS = ['1', '2', '3', '4', '5', '6', '0'] as const;
+
+function weekDays(weekStart: string): string[] {
+  return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+}
+
+/** Week strip plus morning/afternoon slots for one clinic. Picking a slot calls onPick with its UTC instant. */
 export function SlotPicker({
   clinicId,
   onPick,
@@ -26,10 +33,25 @@ export function SlotPicker({
   /** Public slots do not need a signed-in visitor. Booking still does. */
   source?: 'account' | 'public';
 }) {
-  const [date, setDate] = useState(() => addDays(todayInIst(), 1));
+  const today = todayInIst();
+  const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(today));
+  const [date, setDate] = useState(today);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const days = useMemo(() => weekDays(weekStart), [weekStart]);
+
+  useEffect(() => {
+    if (date < today) {
+      setDate(today);
+      setWeekStart(startOfWeekMonday(today));
+      return;
+    }
+    if (date < weekStart || date > addDays(weekStart, 6)) {
+      setWeekStart(startOfWeekMonday(date));
+    }
+  }, [date, today, weekStart]);
 
   useEffect(() => {
     if (!clinicId || !date) return;
@@ -57,31 +79,110 @@ export function SlotPicker({
     };
   }, [clinicId, date, refreshKey, source]);
 
-  return (
-    <div className="space-y-3">
-      <DateField label={t('appointments.date')} value={date} min={todayInIst()} onChange={(event) => setDate(event.target.value)} />
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-      <p className="text-sm font-medium">{t('appointments.slots')}</p>
-      {loading ? (
-        <p className="text-[var(--muted)]">{t('common.loading')}</p>
-      ) : slots.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('appointments.noSlots')}</p>
-      ) : (
+  const morning = slots.filter((slot) => hourInIst(slot.startsAt) < 12);
+  const afternoon = slots.filter((slot) => hourInIst(slot.startsAt) >= 12);
+  const canGoPrev = weekStart > startOfWeekMonday(today);
+
+  function renderGroup(label: string, group: Slot[]) {
+    if (group.length === 0) return null;
+    return (
+      <div className="space-y-2">
+        <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">{label}</p>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-          {slots.map((slot) => (
+          {group.map((slot) => (
             <Button
               key={slot.startsAt}
               type="button"
               variant={slot.available ? 'secondary' : 'outline'}
               disabled={!slot.available || busy}
               onClick={() => onPick(slot.startsAt)}
-              className={slot.available ? undefined : 'line-through'}
+              className={cn(!slot.available && 'text-[var(--muted)] line-through')}
             >
               {formatTime(slot.startsAt)}
             </Button>
           ))}
         </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-10 w-10 px-0"
+          aria-label={t('appointments.prevWeek')}
+          disabled={!canGoPrev}
+          onClick={() => {
+            const previous = addDays(weekStart, -7);
+            setWeekStart(previous);
+            const firstEnabled = weekDays(previous).find((day) => day >= today) ?? today;
+            setDate(firstEnabled);
+          }}
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </Button>
+        <p className="text-sm font-medium">{t('appointments.weekOf', { date: formatDayMonth(weekStart) })}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-10 w-10 px-0"
+          aria-label={t('appointments.nextWeek')}
+          onClick={() => {
+            const next = addDays(weekStart, 7);
+            setWeekStart(next);
+            setDate(next);
+          }}
+        >
+          <ChevronRight className="h-5 w-5" />
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1.5">
+        {days.map((day, index) => {
+          const disabled = day < today;
+          const selected = day === date;
+          return (
+            <Button
+              key={day}
+              type="button"
+              variant={selected ? 'secondary' : 'outline'}
+              size="sm"
+              disabled={disabled}
+              onClick={() => setDate(day)}
+              className={cn(
+                'h-auto flex-col gap-0.5 rounded-xl px-1 py-2',
+                disabled && 'border-transparent opacity-45',
+                selected && 'border-[var(--brand)]',
+              )}
+            >
+              <span className="text-[10px] font-medium uppercase tracking-wide sm:text-xs">
+                {t(`weekdays.short.${WEEKDAY_KEYS[index]}`)}
+              </span>
+              <span className="text-sm font-semibold tabular-nums">{Number(day.slice(8, 10))}</span>
+            </Button>
+          );
+        })}
+      </div>
+
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <div className="space-y-4">
+        <p className="text-sm font-medium">{t('appointments.slots')}</p>
+        {loading ? (
+          <p className="text-[var(--muted)]">{t('common.loading')}</p>
+        ) : slots.length === 0 ? (
+          <p className="text-[var(--muted)]">{t('appointments.noSlots')}</p>
+        ) : (
+          <>
+            {renderGroup(t('appointments.morning'), morning)}
+            {renderGroup(t('appointments.afternoon'), afternoon)}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -2,10 +2,21 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
-import { PasswordField, TextField } from '@/components/ui/fields';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/controls';
+import { PasswordField, SelectField, TextArea, TextField } from '@/components/ui/fields';
 import { api, errorText } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+
+type RxTemplate = {
+  id: string;
+  name: string;
+  format: 'CLASSIC' | 'COMPACT' | 'LETTERHEAD';
+  headerText: string | null;
+  footerText: string | null;
+  isDefault: boolean;
+};
 
 export default function AccountPage() {
   const { user, setUser } = useSession();
@@ -16,10 +27,24 @@ export default function AccountPage() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [regSaved, setRegSaved] = useState(false);
+  const [templates, setTemplates] = useState<RxTemplate[]>([]);
+  const [templateName, setTemplateName] = useState('');
+  const [templateFormat, setTemplateFormat] = useState<RxTemplate['format']>('CLASSIC');
+  const [templateHeader, setTemplateHeader] = useState('');
+  const [templateFooter, setTemplateFooter] = useState('');
+  const [templateDefault, setTemplateDefault] = useState(false);
+  const [templateNotice, setTemplateNotice] = useState('');
 
   useEffect(() => {
     setRegistrationNumber(user?.registrationNumber ?? '');
   }, [user?.registrationNumber]);
+
+  useEffect(() => {
+    if (user?.role !== 'DOCTOR') return;
+    api<RxTemplate[]>('/prescription-templates')
+      .then(setTemplates)
+      .catch((caught) => setError(errorText(caught)));
+  }, [user?.role]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -66,7 +91,9 @@ export default function AccountPage() {
       <PageTitle title={t('account.title')} />
       <section className="rounded-2xl border border-[var(--line)] bg-white p-5 text-sm">
         <p className="font-medium">{user.name}</p>
-        <p className="mt-1 text-[var(--muted)]">{t(`roles.${user.role}`)}</p>
+        <p className="mt-1 text-[var(--muted)]">
+          {user.isClinicManager ? t('roles.CLINIC_MANAGER') : t(`roles.${user.role}`)}
+        </p>
         {user.email ? <p className="mt-2">{user.email}</p> : null}
         {user.mobile ? <p>{user.mobile}</p> : null}
         {user.address ? <p className="mt-2">{user.address}</p> : null}
@@ -83,6 +110,111 @@ export default function AccountPage() {
           <TextField label={t('account.registrationNumber')} value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} maxLength={60} />
           <PrimaryButton type="submit">{t('common.save')}</PrimaryButton>
         </form>
+      ) : null}
+
+      {user.role === 'DOCTOR' ? (
+        <section className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+          <h2 className="text-lg font-semibold">{t('account.templatesTitle')}</h2>
+          <p className="text-sm text-[var(--muted)]">{t('account.templatesHint')}</p>
+          {templateNotice ? <Notice>{templateNotice}</Notice> : null}
+          <form
+            className="grid max-w-xl gap-4 md:grid-cols-2"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setError('');
+              setTemplateNotice('');
+              try {
+                await api('/prescription-templates', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    name: templateName,
+                    format: templateFormat,
+                    headerText: templateHeader,
+                    footerText: templateFooter,
+                    isDefault: templateDefault,
+                  }),
+                });
+                setTemplateName('');
+                setTemplateHeader('');
+                setTemplateFooter('');
+                setTemplateDefault(false);
+                setTemplateNotice(t('account.templateSaved'));
+                setTemplates(await api<RxTemplate[]>('/prescription-templates'));
+              } catch (caught) {
+                setError(errorText(caught));
+              }
+            }}
+          >
+            <TextField label={t('account.templateName')} value={templateName} onChange={(event) => setTemplateName(event.target.value)} required />
+            <SelectField
+              label={t('account.templateFormat')}
+              value={templateFormat}
+              onChange={(event) => setTemplateFormat(event.target.value as RxTemplate['format'])}
+            >
+              <option value="CLASSIC">{t('account.format.CLASSIC')}</option>
+              <option value="COMPACT">{t('account.format.COMPACT')}</option>
+              <option value="LETTERHEAD">{t('account.format.LETTERHEAD')}</option>
+            </SelectField>
+            <div className="md:col-span-2">
+              <TextArea label={t('account.templateHeader')} rows={2} value={templateHeader} onChange={(event) => setTemplateHeader(event.target.value)} />
+            </div>
+            <div className="md:col-span-2">
+              <TextArea label={t('account.templateFooter')} rows={2} value={templateFooter} onChange={(event) => setTemplateFooter(event.target.value)} />
+            </div>
+            <Checkbox
+              label={t('account.templateDefault')}
+              checked={templateDefault}
+              onChange={(event) => setTemplateDefault(event.target.checked)}
+            />
+            <div className="md:col-span-2">
+              <PrimaryButton type="submit">{t('account.addTemplate')}</PrimaryButton>
+            </div>
+          </form>
+          {templates.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">{t('account.templatesEmpty')}</p>
+          ) : (
+            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+              {templates.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-medium">
+                      {item.name}
+                      {item.isDefault ? ` · ${t('account.defaultBadge')}` : ''}
+                    </p>
+                    <p className="text-[var(--muted)]">{t(`account.format.${item.format}`)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {!item.isDefault ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={async () => {
+                          await api(`/prescription-templates/${item.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ isDefault: true }),
+                          });
+                          setTemplates(await api<RxTemplate[]>('/prescription-templates'));
+                        }}
+                      >
+                        {t('account.makeDefault')}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async () => {
+                        await api(`/prescription-templates/${item.id}`, { method: 'DELETE' });
+                        setTemplates(await api<RxTemplate[]>('/prescription-templates'));
+                      }}
+                    >
+                      {t('account.removeTemplate')}
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       ) : null}
 
       <form className="max-w-md space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5" onSubmit={onSubmit}>

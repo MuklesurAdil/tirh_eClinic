@@ -21,6 +21,8 @@ export type SessionUser = {
   ageYears?: number | null;
   address?: string | null;
   clinics?: { id: string; name: string }[];
+  isClinicManager?: boolean;
+  approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
 };
 
 type SessionValue = {

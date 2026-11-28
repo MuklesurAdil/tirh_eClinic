@@ -9,6 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AppointmentsService } from '../appointments/appointments.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { ClinicScopeService } from '../clinics/clinic-scope.service';
 import type { RequestMeta } from '../common/request-meta';
@@ -88,6 +89,7 @@ export class ConsultationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scope: ClinicScopeService,
+    private readonly appointments: AppointmentsService,
     @Inject(VIDEO_PROVIDER) private readonly video: VideoProvider,
     private readonly localVideo: LocalVideoProvider,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
@@ -98,6 +100,7 @@ export class ConsultationsService {
     if (actor.role !== 'PATIENT') {
       throw new ForbiddenException({ message: 'Only the patient joins the waiting room this way', code: 'ROLE_FORBIDDEN' });
     }
+    await this.appointments.expireMissed({ id: appointmentId, patientId: actor.id });
     const appointment = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, patientId: actor.id, status: 'BOOKED' },
       include: { clinic: { select: { id: true, name: true, isActive: true } }, record: { select: { id: true } } },

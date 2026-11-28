@@ -58,6 +58,15 @@ export class JwtAuthGuard implements CanActivate {
     if (!session.user.isActive) {
       throw new UnauthorizedException({ message: 'This account is inactive', code: 'ACCOUNT_INACTIVE' });
     }
+    if (session.user.approvalStatus !== 'APPROVED') {
+      throw new UnauthorizedException({
+        message:
+          session.user.approvalStatus === 'PENDING'
+            ? 'This account is waiting for approval'
+            : 'This account request was rejected',
+        code: session.user.approvalStatus === 'PENDING' ? 'ACCOUNT_PENDING' : 'ACCOUNT_REJECTED',
+      });
+    }
 
     const role = session.user.role.name as RoleName;
     if (IDLE_TIMEOUT_ROLES.includes(role) && Date.now() - session.lastActivityAt.getTime() > idleTimeoutMs()) {
@@ -75,6 +84,8 @@ export class JwtAuthGuard implements CanActivate {
       email: session.user.email,
       mobile: session.user.mobile,
       name: session.user.name,
+      isClinicManager: session.user.isClinicManager,
+      approvalStatus: session.user.approvalStatus,
     };
     request.user = user;
     return true;

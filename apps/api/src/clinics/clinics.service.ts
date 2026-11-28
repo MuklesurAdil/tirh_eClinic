@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import type { CreateClinicInput, UpdateClinicInput } from '@eclinic/shared';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { normalizeIndianMobile, type CreateAccountRequestInput, type CreateClinicInput, type UpdateClinicInput } from '@eclinic/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { generateTemporaryPassword, hashPassword } from '../common/crypto';
 import type { RequestMeta } from '../common/request-meta';
 import { PrismaService } from '../prisma/prisma.service';
+import { blankToNull, toPublicUser, userAccessInclude } from '../users/user.mapper';
 import { ClinicScopeService } from './clinic-scope.service';
 
 @Injectable()
@@ -13,28 +15,84 @@ export class ClinicsService {
   ) {}
 
   async create(actor: AuthenticatedUser, dto: CreateClinicInput, meta: RequestMeta) {
-    const owner = await this.requireDoctor(dto.ownerId);
-    const clinic = await this.prisma.clinic.create({
-      data: { name: dto.name.trim(), ownerId: owner.id, createdById: actor.id },
+    const managerEmail = dto.managerEmail.trim().toLowerCase();
+    const managerMobile = this.requireMobile(dto.managerMobile);
+    const phone = this.requireMobile(dto.phone);
+    await this.assertUniqueContact(managerEmail, managerMobile);
+
+    const staffRole = await this.prisma.role.findUniqueOrThrow({ where: { name: 'STAFF' } });
+    const temporaryPassword = generateTemporaryPassword();
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const manager = await tx.user.create({
+        data: {
+          roleId: staffRole.id,
+          name: dto.managerName.trim(),
+          email: managerEmail,
+          mobile: managerMobile,
+          passwordHash: await hashPassword(temporaryPassword),
+          mustChangePassword: true,
+          approvalStatus: 'APPROVED',
+          isClinicManager: true,
+          createdById: actor.id,
+        },
+      });
+
+      const clinic = await tx.clinic.create({
+        data: {
+          name: dto.name.trim(),
+          address: dto.address.trim(),
+          email: dto.email.trim().toLowerCase(),
+          phone,
+          managerId: manager.id,
+          createdById: actor.id,
+          members: { create: { userId: manager.id } },
+        },
+        include: {
+          owner: { select: { id: true, name: true, email: true } },
+          manager: { select: { id: true, name: true, email: true, mobile: true } },
+        },
+      });
+
+      return { clinic, manager };
     });
+
     meta.hint.action = 'CLINIC_CREATE';
     meta.hint.actorId = actor.id;
     meta.hint.entityType = 'Clinic';
-    meta.hint.entityId = clinic.id;
-    meta.hint.clinicId = clinic.id;
-    return clinic;
+    meta.hint.entityId = result.clinic.id;
+    meta.hint.clinicId = result.clinic.id;
+
+    return {
+      clinic: result.clinic,
+      manager: toPublicUser(
+        await this.prisma.user.findUniqueOrThrow({ where: { id: result.manager.id }, include: userAccessInclude }),
+      ),
+      temporaryPassword,
+    };
   }
 
   list(actor: AuthenticatedUser) {
     return this.prisma.clinic.findMany({
       where: this.scope.whereFor(actor),
       orderBy: { name: 'asc' },
-      include: { owner: { select: { id: true, name: true, email: true } } },
+      include: {
+        owner: { select: { id: true, name: true, email: true } },
+        manager: { select: { id: true, name: true, email: true, mobile: true } },
+      },
     });
   }
 
   get(actor: AuthenticatedUser, clinicId: string) {
-    return this.scope.assertCanAccess(actor, clinicId);
+    return this.scope.assertCanAccess(actor, clinicId).then(async () => {
+      return this.prisma.clinic.findUniqueOrThrow({
+        where: { id: clinicId },
+        include: {
+          owner: { select: { id: true, name: true, email: true } },
+          manager: { select: { id: true, name: true, email: true, mobile: true } },
+        },
+      });
+    });
   }
 
   async update(actor: AuthenticatedUser, clinicId: string, dto: UpdateClinicInput, meta: RequestMeta) {
@@ -44,8 +102,12 @@ export class ClinicsService {
       where: { id: clinicId },
       data: {
         name: dto.name?.trim(),
-        ownerId: dto.ownerId,
+        ownerId: dto.ownerId === undefined ? undefined : dto.ownerId,
         isActive: dto.isActive,
+      },
+      include: {
+        owner: { select: { id: true, name: true, email: true } },
+        manager: { select: { id: true, name: true, email: true, mobile: true } },
       },
     });
     meta.hint.action = 'CLINIC_UPDATE';
@@ -56,11 +118,112 @@ export class ClinicsService {
     return clinic;
   }
 
+  async requestAccount(actor: AuthenticatedUser, clinicId: string, dto: CreateAccountRequestInput, meta: RequestMeta) {
+    const clinic = await this.scope.assertCanAccess(actor, clinicId);
+    await this.assertCanRequestAccounts(actor, clinic);
+
+    if (dto.role === 'DOCTOR') {
+      if (clinic.ownerId) {
+        throw new ConflictException({
+          message: 'This clinic already has a doctor',
+          code: 'DOCTOR_ALREADY_ASSIGNED',
+        });
+      }
+      const pendingDoctor = await this.prisma.user.findFirst({
+        where: {
+          role: { name: 'DOCTOR' },
+          approvalStatus: 'PENDING',
+          memberships: { some: { clinicId } },
+        },
+      });
+      if (pendingDoctor) {
+        throw new ConflictException({
+          message: 'A doctor request is already waiting for approval',
+          code: 'DOCTOR_REQUEST_PENDING',
+        });
+      }
+    }
+
+    const email = blankToNull(dto.email)?.toLowerCase() ?? null;
+    const mobile = dto.mobile?.trim() ? this.requireMobile(dto.mobile) : null;
+    await this.assertUniqueContact(email, mobile);
+
+    const role = await this.prisma.role.findUniqueOrThrow({ where: { name: dto.role } });
+    // Unusable hash so the pending account cannot sign in even if guessed.
+    const passwordHash = await hashPassword(generateTemporaryPassword() + '-pending');
+
+    const user = await this.prisma.user.create({
+      data: {
+        roleId: role.id,
+        name: dto.name.trim(),
+        email,
+        mobile,
+        passwordHash,
+        mustChangePassword: true,
+        approvalStatus: 'PENDING',
+        isClinicManager: false,
+        createdById: actor.id,
+        memberships: { create: { clinicId } },
+      },
+      include: userAccessInclude,
+    });
+
+    meta.hint.action = 'ACCOUNT_REQUEST';
+    meta.hint.actorId = actor.id;
+    meta.hint.entityType = 'User';
+    meta.hint.entityId = user.id;
+    meta.hint.clinicId = clinicId;
+    return { user: toPublicUser(user) };
+  }
+
+  async listAccountRequests(actor: AuthenticatedUser, clinicId: string) {
+    await this.scope.assertCanAccess(actor, clinicId);
+    const users = await this.prisma.user.findMany({
+      where: {
+        approvalStatus: { in: ['PENDING', 'REJECTED'] },
+        memberships: { some: { clinicId } },
+        role: { name: { in: ['DOCTOR', 'STAFF'] } },
+      },
+      include: userAccessInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+    return users.map(toPublicUser);
+  }
+
+  private async assertCanRequestAccounts(
+    actor: AuthenticatedUser,
+    clinic: { id: string; managerId: string | null },
+  ) {
+    if (actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN') return;
+    if (actor.role === 'STAFF' && actor.isClinicManager && clinic.managerId === actor.id) return;
+    throw new ForbiddenException({
+      message: 'Only the clinic manager can request accounts for this clinic',
+      code: 'ROLE_FORBIDDEN',
+    });
+  }
+
   private async requireDoctor(ownerId: string) {
     const owner = await this.prisma.user.findUnique({ where: { id: ownerId }, include: { role: true } });
-    if (!owner || owner.role.name !== 'DOCTOR' || !owner.isActive) {
+    if (!owner || owner.role.name !== 'DOCTOR' || !owner.isActive || owner.approvalStatus !== 'APPROVED') {
       throw new BadRequestException({ message: 'Choose an active doctor as the clinic owner', code: 'OWNER_MUST_BE_DOCTOR' });
     }
     return owner;
+  }
+
+  private async assertUniqueContact(email: string | null, mobile: string | null) {
+    if (email) {
+      const existing = await this.prisma.user.findUnique({ where: { email } });
+      if (existing) throw new ConflictException({ message: 'That email is already in use', code: 'EMAIL_TAKEN' });
+    }
+    if (mobile) {
+      const existing = await this.prisma.user.findUnique({ where: { mobile } });
+      if (existing) throw new ConflictException({ message: 'That mobile number is already in use', code: 'MOBILE_TAKEN' });
+    }
+  }
+
+  private requireMobile(input: string) {
+    const mobile = normalizeIndianMobile(input);
+    if (!mobile) throw new BadRequestException({ message: 'Enter a valid Indian mobile number', code: 'INVALID_MOBILE' });
+    return mobile;
   }
 }

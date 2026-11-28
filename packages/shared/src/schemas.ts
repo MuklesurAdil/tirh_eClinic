@@ -119,18 +119,52 @@ export const updateUserSchema = z
 
 export const createClinicSchema = z.object({
   name: z.string().trim().min(2).max(160),
-  ownerId: z.string().trim().min(1),
+  address: z.string().trim().min(5).max(500),
+  email: z.string().trim().email().max(160),
+  phone: z.string().trim().min(8).max(20),
+  managerName: z.string().trim().min(2).max(120),
+  managerEmail: z.string().trim().email().max(160),
+  managerMobile: z.string().trim().min(8).max(20),
 });
 
 export const updateClinicSchema = z
   .object({
     name: z.string().trim().min(2).max(160).optional(),
-    ownerId: z.string().trim().min(1).optional(),
+    ownerId: z.string().trim().min(1).nullable().optional(),
     isActive: z.boolean().optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: 'No changes provided',
   });
+
+export const createAccountRequestSchema = z
+  .object({
+    role: z.enum(['DOCTOR', 'STAFF']),
+    name: z.string().trim().min(2).max(120),
+    email: optionalEmail,
+    mobile: z.string().trim().max(20).optional().or(z.literal('')),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.email?.trim() && !value.mobile?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Email or mobile is required',
+        path: ['email'],
+      });
+    }
+  });
+
+export const approveAccountSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+});
+
+export const setSharePrescriptionsSchema = z.object({
+  sharePrescriptions: z.boolean(),
+});
+
+export const prescriptionLookupSchema = z.object({
+  mobile: z.string().trim().min(8).max(20),
+});
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM in 24-hour time');
 const weekday = z.number().int().min(0).max(6);
@@ -147,6 +181,8 @@ export const clinicTimingSchema = z
 export const updateClinicProfileSchema = z
   .object({
     address: z.string().trim().max(500).nullable().optional(),
+    email: z.string().trim().email().max(160).nullable().optional().or(z.literal('')),
+    phone: z.string().trim().min(8).max(20).nullable().optional().or(z.literal('')),
     specialities: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
     timings: z.array(clinicTimingSchema).max(21).nullable().optional(),
     logoUrl: z
@@ -221,7 +257,7 @@ export const listAppointmentsQuerySchema = z.object({
   clinicId: z.string().trim().min(1).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
-  status: z.enum(['BOOKED', 'CANCELLED']).optional(),
+  status: z.enum(['BOOKED', 'CANCELLED', 'NO_SHOW']).optional(),
 });
 
 export const patientLookupQuerySchema = z.object({
@@ -254,6 +290,10 @@ export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type CreateClinicInput = z.infer<typeof createClinicSchema>;
 export type UpdateClinicInput = z.infer<typeof updateClinicSchema>;
+export type CreateAccountRequestInput = z.infer<typeof createAccountRequestSchema>;
+export type ApproveAccountInput = z.infer<typeof approveAccountSchema>;
+export type SetSharePrescriptionsInput = z.infer<typeof setSharePrescriptionsSchema>;
+export type PrescriptionLookupInput = z.infer<typeof prescriptionLookupSchema>;
 export type OtpPurpose = z.infer<typeof otpPurposeSchema>;
 export type UpdateClinicProfileInput = z.infer<typeof updateClinicProfileSchema>;
 export type SetConsultationFeeInput = z.infer<typeof setConsultationFeeSchema>;

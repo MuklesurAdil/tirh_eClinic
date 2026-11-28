@@ -68,6 +68,7 @@ const ICONS: Record<string, typeof Home> = {
   '/queue': ClipboardList,
   '/records': FileText,
   '/consult': Video,
+  '/prescriptions/lookup': FileText,
   '/invoices': Receipt,
   '/account': UserRound,
 };
@@ -75,13 +76,19 @@ const ICONS: Record<string, typeof Home> = {
 function linksFor(user: SessionUser) {
   const items = [{ href: '/dashboard', label: t('nav.dashboard') }];
   const canManageUsers =
-    user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || (user.role === 'DOCTOR' && user.permissions.includes('CAN_CREATE_STAFF'));
+    user.role === 'SUPER_ADMIN' ||
+    user.role === 'ADMIN' ||
+    (user.role === 'DOCTOR' && user.permissions.includes('CAN_CREATE_STAFF')) ||
+    Boolean(user.isClinicManager);
   if (canManageUsers) items.push({ href: '/users', label: t('nav.users') });
   if (user.role !== 'PATIENT') items.push({ href: '/clinics', label: t('nav.clinics') });
   items.push({ href: '/appointments', label: t('nav.appointments') });
   if (user.role !== 'PATIENT') items.push({ href: '/queue', label: t('nav.queue') });
   if (canOpenRecords(user)) items.push({ href: '/records', label: t('nav.records') });
   if (user.role === 'DOCTOR') items.push({ href: '/consult', label: t('nav.consult') });
+  if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    items.push({ href: '/prescriptions/lookup', label: t('nav.rxLookup') });
+  }
   const canBill =
     user.role === 'DOCTOR' ||
     user.role === 'ADMIN' ||
@@ -172,7 +179,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         {offline ? <p role="status" className="bg-warning-soft px-4 py-2 text-sm text-warning">{messages.offline}</p> : null}
         <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-8">
           <p className="text-sm text-muted">
-            {user.name} · {t(`roles.${user.role}`)}
+            {user.name} · {user.isClinicManager ? t('roles.CLINIC_MANAGER') : t(`roles.${user.role}`)}
             {user.role === 'DOCTOR' && (user.clinics?.length ?? 0) > 1 ? ` · ${user.clinics!.map((clinic) => clinic.name).join(', ')}` : ''}
           </p>
           <div className="flex items-center gap-2">

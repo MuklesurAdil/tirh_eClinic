@@ -1,14 +1,20 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   createPrescriptionSchema,
+  createPrescriptionTemplateSchema,
   favouriteMedicineSchema,
   medicineSearchQuerySchema,
+  prescriptionLookupSchema,
   updatePrescriptionSchema,
+  updatePrescriptionTemplateSchema,
   type CreatePrescriptionInput,
+  type CreatePrescriptionTemplateInput,
   type FavouriteMedicineInput,
   type MedicineSearchQuery,
+  type PrescriptionLookupInput,
   type UpdatePrescriptionInput,
+  type UpdatePrescriptionTemplateInput,
 } from '@eclinic/shared';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -17,6 +23,7 @@ import { requestMeta } from '../common/request-meta';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { MedicinesService } from './medicines.service';
 import { PrescriptionsService } from './prescriptions.service';
+import { PrescriptionTemplatesService } from './prescription-templates.service';
 
 @ApiTags('medicines')
 @ApiBearerAuth()
@@ -62,6 +69,46 @@ export class MedicinesController {
   }
 }
 
+@ApiTags('prescription-templates')
+@ApiBearerAuth()
+@Controller('prescription-templates')
+export class PrescriptionTemplatesController {
+  constructor(private readonly templates: PrescriptionTemplatesService) {}
+
+  @Get()
+  @Roles('DOCTOR')
+  list(@CurrentUser() actor: AuthenticatedUser) {
+    return this.templates.list(actor);
+  }
+
+  @Post()
+  @Roles('DOCTOR')
+  create(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body(new ZodValidationPipe(createPrescriptionTemplateSchema)) dto: CreatePrescriptionTemplateInput,
+    @Req() req: Request,
+  ) {
+    return this.templates.create(actor, dto, requestMeta(req));
+  }
+
+  @Patch(':id')
+  @Roles('DOCTOR')
+  update(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(updatePrescriptionTemplateSchema)) dto: UpdatePrescriptionTemplateInput,
+    @Req() req: Request,
+  ) {
+    return this.templates.update(actor, id, dto, requestMeta(req));
+  }
+
+  @Delete(':id')
+  @Roles('DOCTOR')
+  remove(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Req() req: Request) {
+    return this.templates.remove(actor, id, requestMeta(req));
+  }
+}
+
 @ApiTags('prescriptions')
 @ApiBearerAuth()
 @Controller()
@@ -95,6 +142,17 @@ export class PrescriptionsController {
     @Req() req: Request,
   ) {
     return this.prescriptions.create(actor, dto, requestMeta(req));
+  }
+
+  @HttpCode(200)
+  @Post('lookup')
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  lookup(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body(new ZodValidationPipe(prescriptionLookupSchema)) dto: PrescriptionLookupInput,
+    @Req() req: Request,
+  ) {
+    return this.prescriptions.lookupByMobile(actor, dto, requestMeta(req));
   }
 
   @Get(':id')

@@ -207,17 +207,19 @@ async function grantStaffPermission(prisma: PrismaService, doctorId: string, gra
 
 async function upsertClinic(prisma: PrismaService, name: string, ownerId: string, createdById: string) {
   const existing = await prisma.clinic.findFirst({ where: { name, ownerId } });
-  if (existing) return existing;
+  if (existing) return { ...existing, ownerId };
   return prisma.clinic.create({ data: { name, ownerId, createdById } });
 }
 
 /** Profile, fee, and a Monday to Saturday schedule. Skipped when the clinic already has availability. */
 async function seedClinicSetup(
   prisma: PrismaService,
-  clinic: { id: string; ownerId: string },
+  clinic: { id: string; ownerId: string | null },
   address: string,
   feePaise: number,
 ) {
+  const ownerId = clinic.ownerId;
+  if (!ownerId) return;
   if (await prisma.doctorAvailability.findFirst({ where: { clinicId: clinic.id } })) return;
   await prisma.clinic.update({
     where: { id: clinic.id },
@@ -236,7 +238,7 @@ async function seedClinicSetup(
     { weekday, startMinute: 17 * 60, endMinute: 20 * 60 },
   ]);
   await prisma.doctorAvailability.createMany({
-    data: windows.map((window) => ({ ...window, clinicId: clinic.id, doctorId: clinic.ownerId, slotMinutes: 15 })),
+    data: windows.map((window) => ({ ...window, clinicId: clinic.id, doctorId: ownerId, slotMinutes: 15 })),
   });
 }
 
@@ -251,7 +253,9 @@ async function seedMedicineCatalog(prisma: PrismaService) {
 }
 
 /** Every clinic starts with the classical homoeopathy case-taking form, version 1. */
-async function seedStarterCaseForm(prisma: PrismaService, clinic: { id: string; ownerId: string }) {
+async function seedStarterCaseForm(prisma: PrismaService, clinic: { id: string; ownerId: string | null }) {
+  const ownerId = clinic.ownerId;
+  if (!ownerId) return;
   const existing = await prisma.caseFormTemplate.findFirst({
     where: { clinicId: clinic.id, name: STARTER_CASE_FORM_NAME },
   });
@@ -261,7 +265,7 @@ async function seedStarterCaseForm(prisma: PrismaService, clinic: { id: string; 
       clinicId: clinic.id,
       name: STARTER_CASE_FORM_NAME,
       description: 'Presenting complaints, mental and physical generals, history, and assessment.',
-      createdById: clinic.ownerId,
+      createdById: ownerId,
     },
   });
   await prisma.caseFormTemplateVersion.create({
@@ -269,7 +273,7 @@ async function seedStarterCaseForm(prisma: PrismaService, clinic: { id: string; 
       templateId: template.id,
       version: 1,
       schema: STARTER_CASE_FORM as unknown as Prisma.InputJsonValue,
-      createdById: clinic.ownerId,
+      createdById: ownerId,
     },
   });
 }

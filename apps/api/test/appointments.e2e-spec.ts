@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { addDaysToDate, istToUtc, todayInIst } from '@eclinic/shared';
+import { addDaysToDate, istToUtc, todayInIst, utcToIst } from '@eclinic/shared';
 import { ReminderService } from '../src/appointments/reminder.service';
 import {
   auth,
@@ -251,6 +251,53 @@ describe('appointments', () => {
       expect(own.status).toBe(200);
       const audit = await prisma(app).auditLog.findFirst({ where: { action: 'APPOINTMENT_CANCEL', actorId: a.staffId } });
       expect(audit?.clinicId).toBe(a.clinicId);
+    });
+  });
+
+  describe('no-show', () => {
+    it('keeps same-day bookings active after the slot time, and marks yesterday as NO_SHOW', async () => {
+      const db = prisma(app);
+      const today = todayInIst();
+      const minutesAgo = Math.max(0, utcToIst(new Date()).minutes - 60);
+      const earlierToday = istToUtc(today, minutesAgo);
+      const sameDay = await db.appointment.create({
+        data: {
+          clinicId: a.clinicId,
+          doctorId: a.doctorId,
+          patientId: meera.id,
+          startsAt: earlierToday,
+          endsAt: new Date(earlierToday.getTime() + 30 * 60_000),
+          createdById: meera.id,
+        },
+      });
+      const yesterdayStart = istToUtc(addDaysToDate(today, -1), TEN);
+      const yesterday = await db.appointment.create({
+        data: {
+          clinicId: a.clinicId,
+          doctorId: a.doctorId,
+          patientId: imran.id,
+          startsAt: yesterdayStart,
+          endsAt: new Date(yesterdayStart.getTime() + 30 * 60_000),
+          createdById: imran.id,
+        },
+      });
+
+      const list = await request(server())
+        .get('/appointments')
+        .query({ from: addDaysToDate(todayInIst(), -1), to: addDaysToDate(todayInIst(), 1) })
+        .set(auth(a.doctorToken));
+      expect(list.status).toBe(200);
+      expect(list.body.find((item: { id: string }) => item.id === sameDay.id)?.status).toBe('BOOKED');
+      expect(list.body.find((item: { id: string }) => item.id === yesterday.id)?.status).toBe('NO_SHOW');
+
+      const cancelSameDay = await request(server()).post(`/appointments/${sameDay.id}/cancel`).set(auth(meera.token));
+      expect(cancelSameDay.status).toBe(200);
+
+      const joinYesterday = await request(server())
+        .post('/consultations/join')
+        .set(auth(imran.token))
+        .send({ appointmentId: yesterday.id });
+      expect(joinYesterday.status).toBe(404);
     });
   });
 
