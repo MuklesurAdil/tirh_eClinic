@@ -192,9 +192,65 @@ model User {
   @@map("users")
 }
 
+/// Catalogue of eClinic categories (Homoeopathy, Real Homoeopathy, …). Super Admin manages the list.
+model ClinicType {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  isActive  Boolean        @default(true)
+  sortOrder Int            @default(0)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  clinics   Clinic[]
+  medicines TypeMedicine[]
+
+  @@map("clinic_types")
+}
+
+/// Platform medicine catalogue scoped to an eClinic type. Super Admin manages and can push to clinics.
+model TypeMedicine {
+  id           String     @id @default(cuid())
+  clinicTypeId String
+  clinicType   ClinicType @relation(fields: [clinicTypeId], references: [id])
+  name         String
+  /// Empty string when no default potency is set.
+  potency      String     @default("")
+  dosage       String?
+  notes        String?
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  pushedTo     ClinicMedicine[]
+
+  @@unique([clinicTypeId, name, potency])
+  @@index([clinicTypeId, name])
+  @@map("type_medicines")
+}
+
+/// Working medicine list for one clinic. Clinics can add, edit, delete; Super Admin push seeds from TypeMedicine.
+model ClinicMedicine {
+  id                 String        @id @default(cuid())
+  clinicId           String
+  clinic             Clinic        @relation(fields: [clinicId], references: [id])
+  name               String
+  potency            String        @default("")
+  dosage             String?
+  notes              String?
+  sourceTypeMedicineId String?
+  sourceTypeMedicine TypeMedicine? @relation(fields: [sourceTypeMedicineId], references: [id], onDelete: SetNull)
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([clinicId, name, potency])
+  @@index([clinicId, name])
+  @@map("clinic_medicines")
+}
+
 model Clinic {
   id          String         @id @default(cuid())
   name        String
+  clinicTypeId String
+  clinicType   ClinicType    @relation(fields: [clinicTypeId], references: [id])
   /// Set when the first doctor for this clinic is approved. Null until then.
   ownerId     String?
   owner       User?          @relation("ClinicOwner", fields: [ownerId], references: [id])
@@ -244,8 +300,10 @@ model Clinic {
   invoices            Invoice[]
   patientImports      PatientImport[]
   importedPatients    ImportedPatient[]
+  medicines           ClinicMedicine[]
 
   @@index([ownerId])
+  @@index([clinicTypeId])
   @@map("clinics")
 }
 

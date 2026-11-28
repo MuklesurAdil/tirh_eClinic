@@ -119,6 +119,7 @@ export const updateUserSchema = z
 
 export const createClinicSchema = z.object({
   name: z.string().trim().min(2).max(160),
+  clinicTypeId: z.string().trim().min(1).max(64),
   address: z.string().trim().min(5).max(500),
   email: z.string().trim().email().max(160),
   phone: z.string().trim().min(8).max(20),
@@ -126,6 +127,20 @@ export const createClinicSchema = z.object({
   managerEmail: z.string().trim().email().max(160),
   managerMobile: z.string().trim().min(8).max(20),
 });
+
+export const createClinicTypeSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+});
+
+export const updateClinicTypeSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80).optional(),
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(9999).optional(),
+  })
+  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+    message: 'No changes provided',
+  });
 
 export const updateClinicSchema = z
   .object({
@@ -290,6 +305,8 @@ export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type CreateClinicInput = z.infer<typeof createClinicSchema>;
 export type UpdateClinicInput = z.infer<typeof updateClinicSchema>;
+export type CreateClinicTypeInput = z.infer<typeof createClinicTypeSchema>;
+export type UpdateClinicTypeInput = z.infer<typeof updateClinicTypeSchema>;
 export type CreateAccountRequestInput = z.infer<typeof createAccountRequestSchema>;
 export type ApproveAccountInput = z.infer<typeof approveAccountSchema>;
 export type SetSharePrescriptionsInput = z.infer<typeof setSharePrescriptionsSchema>;

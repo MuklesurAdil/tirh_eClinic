@@ -20,7 +20,7 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   const prisma = app.get(PrismaService);
   app.get(MockSmsProvider).clear();
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, consents, sessions, user_permissions, queue_tokens, prescription_items, prescriptions, prescription_templates, doctor_favourite_medicines, medicine_catalog, consultation_messages, consultations, case_form_submissions, case_form_template_versions, case_form_templates, attachments, vitals, allergies, visits, appointments, patient_import_rows, patient_imports, imported_patients, patient_records, doctor_availability, clinic_members, clinics, users, otp_challenges RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE audit_logs, consents, sessions, user_permissions, queue_tokens, prescription_items, prescriptions, prescription_templates, doctor_favourite_medicines, clinic_medicines, type_medicines, medicine_catalog, consultation_messages, consultations, case_form_submissions, case_form_template_versions, case_form_templates, attachments, vitals, allergies, visits, appointments, patient_import_rows, patient_imports, imported_patients, patient_records, doctor_availability, clinic_members, clinics, users, otp_challenges RESTART IDENTITY CASCADE',
   );
   await rm(process.env.STORAGE_LOCAL_DIR ?? '/tmp/eclinic-test-storage', { recursive: true, force: true });
   process.env.OTP_TTL_SECONDS = '300';
@@ -86,6 +86,14 @@ export type ClinicFixture = {
 
 let clinicPhoneSeq = 9800000000;
 
+export async function defaultClinicTypeId(app: INestApplication): Promise<string> {
+  const type = await prisma(app).clinicType.findFirstOrThrow({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
+  return type.id;
+}
+
 /** Creates a clinic with a manager, then assigns an existing approved doctor as owner. */
 export async function createOwnedClinic(
   app: INestApplication,
@@ -97,11 +105,13 @@ export async function createOwnedClinic(
   const server = app.getHttpServer();
   clinicPhoneSeq += 1;
   const phone = `9${String(clinicPhoneSeq).slice(-9)}`;
+  const clinicTypeId = await defaultClinicTypeId(app);
   const created = await request(server)
     .post('/clinics')
     .set(auth(superToken))
     .send({
       name,
+      clinicTypeId,
       address: '12 Test Road, Kolkata',
       email: `clinic-${label}@test.local`,
       phone,

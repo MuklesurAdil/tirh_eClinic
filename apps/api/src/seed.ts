@@ -70,9 +70,10 @@ async function main() {
   await prisma.user.update({ where: { id: rahul.id }, data: { registrationNumber: 'CCH/DL/67890' } });
   await seedMedicineCatalog(prisma);
 
-  const kolkata = await upsertClinic(prisma, 'TIRH Kolkata', anita.id, superAdmin.id);
-  const howrah = await upsertClinic(prisma, 'TIRH Howrah', anita.id, admin.id);
-  const delhi = await upsertClinic(prisma, 'TIRH Delhi', rahul.id, admin.id);
+  const realHomoeopathy = await prisma.clinicType.findUniqueOrThrow({ where: { name: 'Real Homoeopathy' } });
+  const kolkata = await upsertClinic(prisma, 'TIRH Kolkata', anita.id, superAdmin.id, realHomoeopathy.id);
+  const howrah = await upsertClinic(prisma, 'TIRH Howrah', anita.id, admin.id, realHomoeopathy.id);
+  const delhi = await upsertClinic(prisma, 'TIRH Delhi', rahul.id, admin.id, realHomoeopathy.id);
   await seedClinicSetup(prisma, kolkata, '12 Park Street, Kolkata', 50000);
   await seedClinicSetup(prisma, howrah, '8 Station Road, Howrah', 40000);
   await seedClinicSetup(prisma, delhi, '21 Connaught Place, New Delhi', 60000);
@@ -205,10 +206,16 @@ async function grantStaffPermission(prisma: PrismaService, doctorId: string, gra
   return prisma.userPermission.create({ data: { userId: doctorId, permissionId, grantedById } });
 }
 
-async function upsertClinic(prisma: PrismaService, name: string, ownerId: string, createdById: string) {
+async function upsertClinic(
+  prisma: PrismaService,
+  name: string,
+  ownerId: string,
+  createdById: string,
+  clinicTypeId: string,
+) {
   const existing = await prisma.clinic.findFirst({ where: { name, ownerId } });
   if (existing) return { ...existing, ownerId };
-  return prisma.clinic.create({ data: { name, ownerId, createdById } });
+  return prisma.clinic.create({ data: { name, ownerId, createdById, clinicTypeId } });
 }
 
 /** Profile, fee, and a Monday to Saturday schedule. Skipped when the clinic already has availability. */
@@ -249,6 +256,18 @@ async function seedMedicineCatalog(prisma: PrismaService) {
       update: {},
       create: { name },
     });
+  }
+  const types = await prisma.clinicType.findMany({
+    where: { name: { in: ['Homoeopathy', 'Real Homoeopathy'] } },
+  });
+  for (const type of types) {
+    for (const name of STARTER_MEDICINES) {
+      await prisma.typeMedicine.upsert({
+        where: { clinicTypeId_name_potency: { clinicTypeId: type.id, name, potency: '' } },
+        update: {},
+        create: { clinicTypeId: type.id, name, potency: '', isActive: true },
+      });
+    }
   }
 }
 

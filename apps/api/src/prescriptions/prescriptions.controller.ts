@@ -3,15 +3,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   createPrescriptionSchema,
   createPrescriptionTemplateSchema,
-  favouriteMedicineSchema,
-  medicineSearchQuerySchema,
   prescriptionLookupSchema,
   updatePrescriptionSchema,
   updatePrescriptionTemplateSchema,
   type CreatePrescriptionInput,
   type CreatePrescriptionTemplateInput,
-  type FavouriteMedicineInput,
-  type MedicineSearchQuery,
   type PrescriptionLookupInput,
   type UpdatePrescriptionInput,
   type UpdatePrescriptionTemplateInput,
@@ -21,53 +17,8 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser, Roles } from '../common/auth.decorators';
 import { requestMeta } from '../common/request-meta';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { MedicinesService } from './medicines.service';
 import { PrescriptionsService } from './prescriptions.service';
 import { PrescriptionTemplatesService } from './prescription-templates.service';
-
-@ApiTags('medicines')
-@ApiBearerAuth()
-@Controller('medicines')
-export class MedicinesController {
-  constructor(private readonly medicines: MedicinesService) {}
-
-  @Get('search')
-  @Roles('DOCTOR')
-  search(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Query(new ZodValidationPipe(medicineSearchQuerySchema)) query: MedicineSearchQuery,
-  ) {
-    return this.medicines.search(actor, query);
-  }
-
-  @Get('favourites')
-  @Roles('DOCTOR')
-  favourites(@CurrentUser() actor: AuthenticatedUser) {
-    return this.medicines.listFavourites(actor);
-  }
-
-  @Post('favourites')
-  @Roles('DOCTOR')
-  addFavourite(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Body(new ZodValidationPipe(favouriteMedicineSchema)) dto: FavouriteMedicineInput,
-    @Req() req: Request,
-  ) {
-    return this.medicines.addFavourite(actor, dto, requestMeta(req));
-  }
-
-  @Delete('favourites/:id')
-  @Roles('DOCTOR')
-  removeFavourite(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Req() req: Request) {
-    return this.medicines.removeFavourite(actor, id, requestMeta(req));
-  }
-
-  @Get('recent')
-  @Roles('DOCTOR')
-  recent(@CurrentUser() actor: AuthenticatedUser) {
-    return this.medicines.recent(actor);
-  }
-}
 
 @ApiTags('prescription-templates')
 @ApiBearerAuth()

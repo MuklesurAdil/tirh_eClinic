@@ -16,6 +16,11 @@ const PERMISSION_DEFINITIONS: Array<[string, string]> = [
   ['BILLING', 'Allows staff to create consultation invoices and record payments'],
 ];
 
+const DEFAULT_CLINIC_TYPES: Array<[string, number]> = [
+  ['Homoeopathy', 1],
+  ['Real Homoeopathy', 2],
+];
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
@@ -38,6 +43,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
     for (const [key, description] of PERMISSION_DEFINITIONS) {
       await this.permission.upsert({ where: { key }, update: { description }, create: { key, description } });
+    }
+    for (const [name, sortOrder] of DEFAULT_CLINIC_TYPES) {
+      await this.clinicType.upsert({
+        where: { name },
+        update: {},
+        create: { name, sortOrder, isActive: true },
+      });
     }
   }
 

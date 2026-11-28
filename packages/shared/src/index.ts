@@ -2,6 +2,7 @@ export * from './billing';
 export * from './case-forms';
 export * from './consent';
 export * from './consultations';
+export * from './medicines';
 export * from './patient-import';
 export * from './permissions';
 export * from './phone';

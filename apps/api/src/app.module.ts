@@ -13,6 +13,7 @@ import { HealthController } from './health.controller';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ConsultationsModule } from './consultations/consultations.module';
+import { MedicinesModule } from './medicines/medicines.module';
 import { PrescriptionsModule } from './prescriptions/prescriptions.module';
 import { QueueModule } from './queue/queue.module';
 import { ReportsModule } from './reports/reports.module';
@@ -38,6 +39,7 @@ const throttleProviders = process.env.NODE_ENV === 'test' ? [] : [{ provide: APP
     RecordsModule,
     VideoModule,
     ConsultationsModule,
+    MedicinesModule,
     PrescriptionsModule,
     BillingModule,
     ReportsModule,

@@ -22,6 +22,7 @@ type Clinic = {
   name: string;
   ownerId: string | null;
   managerId?: string | null;
+  clinicType?: { id: string; name: string } | null;
   address: string | null;
   email?: string | null;
   phone?: string | null;
@@ -177,7 +178,10 @@ export default function ClinicSettingsPage() {
   return (
     <div className="space-y-6">
       <Link href="/clinics" className="text-sm font-medium text-brand-dark">{t('clinics.back')}</Link>
-      <PageTitle title={clinic?.name ?? t('clinics.title')} />
+      <PageTitle
+        title={clinic?.name ?? t('clinics.title')}
+        intro={clinic?.clinicType?.name ? `${t('clinics.type')}: ${clinic.clinicType.name}` : undefined}
+      />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
       {clinic && !canEdit ? <Notice>{t('clinics.readOnly')}</Notice> : null}

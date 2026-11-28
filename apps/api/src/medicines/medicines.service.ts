@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import type { FavouriteMedicineInput, MedicineSearchQuery } from '@eclinic/shared';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { ClinicScopeService } from '../clinics/clinic-scope.service';
 import type { RequestMeta } from '../common/request-meta';
 import { PrismaService } from '../prisma/prisma.service';
 import { markAudit } from '../records/record-helpers';
@@ -28,16 +29,29 @@ function presentFavourite(row: {
 
 @Injectable()
 export class MedicinesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scope: ClinicScopeService,
+  ) {}
 
   async search(actor: AuthenticatedUser, query: MedicineSearchQuery) {
     const q = query.q.trim();
+    const clinicFilter = this.scope.whereFor(actor);
+    if (query.clinicId) {
+      await this.scope.assertCanAccess(actor, query.clinicId);
+    }
+
     const [catalog, favourites, recent] = await Promise.all([
-      this.prisma.medicineCatalog.findMany({
-        where: { name: { contains: q, mode: 'insensitive' } },
+      this.prisma.clinicMedicine.findMany({
+        where: {
+          isActive: true,
+          name: { contains: q, mode: 'insensitive' },
+          clinic: query.clinicId ? { id: query.clinicId } : clinicFilter,
+        },
         orderBy: { name: 'asc' },
         take: 20,
-        select: { name: true },
+        select: { name: true, potency: true, dosage: true },
+        distinct: ['name', 'potency'],
       }),
       actor.role === 'DOCTOR'
         ? this.prisma.doctorFavouriteMedicine.findMany({
@@ -54,7 +68,14 @@ export class MedicinesService {
             },
             orderBy: { prescription: { issuedAt: 'desc' } },
             take: 30,
-            select: { medicineName: true, potency: true, dosage: true, frequency: true, duration: true, instructions: true },
+            select: {
+              medicineName: true,
+              potency: true,
+              dosage: true,
+              frequency: true,
+              duration: true,
+              instructions: true,
+            },
           })
         : Promise.resolve([]),
     ]);
@@ -70,7 +91,12 @@ export class MedicinesService {
     }
 
     return {
-      catalog: catalog.map((item) => ({ medicineName: item.name, source: 'catalog' as const })),
+      catalog: catalog.map((item) => ({
+        medicineName: item.name,
+        potency: item.potency || null,
+        dosage: item.dosage,
+        source: 'catalog' as const,
+      })),
       favourites: favourites.map((item) => ({ ...presentFavourite(item), source: 'favourite' as const })),
       recent: recentUnique,
     };

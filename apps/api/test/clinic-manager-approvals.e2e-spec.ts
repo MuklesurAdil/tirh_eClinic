@@ -5,6 +5,7 @@ import {
   auth,
   createPatient,
   createTestApp,
+  defaultClinicTypeId,
   loginSuper,
   prisma,
   resetDatabase,
@@ -31,11 +32,13 @@ describe('clinic manager, approvals, share, and lookup', () => {
     const superToken = await loginSuper(app);
     const server = app.getHttpServer();
 
+    const clinicTypeId = await defaultClinicTypeId(app);
     const created = await request(server)
       .post('/clinics')
       .set(auth(superToken))
       .send({
         name: 'New Howrah Clinic',
+        clinicTypeId,
         address: '45 Station Road, Howrah',
         email: 'howrah@clinic.test',
         phone: '9830011001',

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -79,6 +79,14 @@ export class ClinicsController {
     @Req() req: Request,
   ) {
     return this.clinics.update(actor, id, dto, requestMeta(req));
+  }
+
+  /** Permanently removes a clinic and its clinic-scoped data. For clearing test clinics. */
+  @Delete(':id')
+  @HttpCode(204)
+  @Roles('SUPER_ADMIN', 'ADMIN')
+  remove(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Req() req: Request) {
+    return this.clinics.remove(actor, id, requestMeta(req));
   }
 
   @Post(':id/account-requests')

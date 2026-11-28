@@ -6,12 +6,20 @@ import type { RequestMeta } from '../common/request-meta';
 import { PrismaService } from '../prisma/prisma.service';
 import { blankToNull, toPublicUser, userAccessInclude } from '../users/user.mapper';
 import { ClinicScopeService } from './clinic-scope.service';
+import { ClinicTypesService } from './clinic-types.service';
+
+const clinicListInclude = {
+  clinicType: { select: { id: true, name: true, isActive: true } },
+  owner: { select: { id: true, name: true, email: true } },
+  manager: { select: { id: true, name: true, email: true, mobile: true } },
+} as const;
 
 @Injectable()
 export class ClinicsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly scope: ClinicScopeService,
+    private readonly clinicTypes: ClinicTypesService,
   ) {}
 
   async create(actor: AuthenticatedUser, dto: CreateClinicInput, meta: RequestMeta) {
@@ -19,6 +27,7 @@ export class ClinicsService {
     const managerMobile = this.requireMobile(dto.managerMobile);
     const phone = this.requireMobile(dto.phone);
     await this.assertUniqueContact(managerEmail, managerMobile);
+    await this.clinicTypes.requireActive(dto.clinicTypeId);
 
     const staffRole = await this.prisma.role.findUniqueOrThrow({ where: { name: 'STAFF' } });
     const temporaryPassword = generateTemporaryPassword();
@@ -41,6 +50,7 @@ export class ClinicsService {
       const clinic = await tx.clinic.create({
         data: {
           name: dto.name.trim(),
+          clinicTypeId: dto.clinicTypeId,
           address: dto.address.trim(),
           email: dto.email.trim().toLowerCase(),
           phone,
@@ -48,10 +58,7 @@ export class ClinicsService {
           createdById: actor.id,
           members: { create: { userId: manager.id } },
         },
-        include: {
-          owner: { select: { id: true, name: true, email: true } },
-          manager: { select: { id: true, name: true, email: true, mobile: true } },
-        },
+        include: clinicListInclude,
       });
 
       return { clinic, manager };
@@ -76,10 +83,7 @@ export class ClinicsService {
     return this.prisma.clinic.findMany({
       where: this.scope.whereFor(actor),
       orderBy: { name: 'asc' },
-      include: {
-        owner: { select: { id: true, name: true, email: true } },
-        manager: { select: { id: true, name: true, email: true, mobile: true } },
-      },
+      include: clinicListInclude,
     });
   }
 
@@ -87,10 +91,7 @@ export class ClinicsService {
     return this.scope.assertCanAccess(actor, clinicId).then(async () => {
       return this.prisma.clinic.findUniqueOrThrow({
         where: { id: clinicId },
-        include: {
-          owner: { select: { id: true, name: true, email: true } },
-          manager: { select: { id: true, name: true, email: true, mobile: true } },
-        },
+        include: clinicListInclude,
       });
     });
   }
@@ -105,10 +106,7 @@ export class ClinicsService {
         ownerId: dto.ownerId === undefined ? undefined : dto.ownerId,
         isActive: dto.isActive,
       },
-      include: {
-        owner: { select: { id: true, name: true, email: true } },
-        manager: { select: { id: true, name: true, email: true, mobile: true } },
-      },
+      include: clinicListInclude,
     });
     meta.hint.action = 'CLINIC_UPDATE';
     meta.hint.actorId = actor.id;
@@ -116,6 +114,68 @@ export class ClinicsService {
     meta.hint.entityId = clinic.id;
     meta.hint.clinicId = clinic.id;
     return clinic;
+  }
+
+  /** Hard-deletes a clinic and clinic-scoped rows. Keeps doctors and patients; removes clinic-only staff/manager. */
+  async remove(actor: AuthenticatedUser, clinicId: string, meta: RequestMeta) {
+    await this.scope.assertCanAccess(actor, clinicId);
+    const clinic = await this.prisma.clinic.findUniqueOrThrow({
+      where: { id: clinicId },
+      include: { members: { select: { userId: true } } },
+    });
+
+    meta.hint.action = 'CLINIC_DELETE';
+    meta.hint.actorId = actor.id;
+    meta.hint.entityType = 'Clinic';
+    meta.hint.entityId = clinic.id;
+    meta.hint.clinicId = clinic.id;
+
+    const memberIds = clinic.members.map((member) => member.userId);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.consultationMessage.deleteMany({ where: { clinicId } });
+      await tx.attachment.updateMany({ where: { clinicId }, data: { consultationId: null } });
+      await tx.payment.deleteMany({ where: { clinicId } });
+      await tx.invoice.deleteMany({ where: { clinicId } });
+      await tx.prescription.deleteMany({ where: { clinicId } });
+      await tx.consultation.deleteMany({ where: { clinicId } });
+      await tx.caseFormSubmission.deleteMany({ where: { clinicId } });
+      await tx.caseFormTemplateVersion.deleteMany({ where: { template: { clinicId } } });
+      await tx.caseFormTemplate.deleteMany({ where: { clinicId } });
+      await tx.attachment.deleteMany({ where: { clinicId } });
+      await tx.vital.deleteMany({ where: { clinicId } });
+      await tx.allergy.deleteMany({ where: { clinicId } });
+      await tx.visit.deleteMany({ where: { clinicId } });
+      await tx.appointment.deleteMany({ where: { clinicId } });
+      await tx.queueToken.deleteMany({ where: { clinicId } });
+      await tx.doctorAvailability.deleteMany({ where: { clinicId } });
+      await tx.patientImportRow.deleteMany({ where: { import: { clinicId } } });
+      await tx.patientImport.deleteMany({ where: { clinicId } });
+      await tx.importedPatient.deleteMany({ where: { clinicId } });
+      await tx.clinicMedicine.deleteMany({ where: { clinicId } });
+
+      await tx.clinic.update({
+        where: { id: clinicId },
+        data: { managerId: null, ownerId: null },
+      });
+      await tx.clinicMember.deleteMany({ where: { clinicId } });
+      await tx.clinic.delete({ where: { id: clinicId } });
+
+      for (const userId of memberIds) {
+        const remaining = await tx.clinicMember.count({ where: { userId } });
+        if (remaining > 0) continue;
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          include: { role: true, ownedClinics: { select: { id: true } } },
+        });
+        if (!user) continue;
+        if (user.role.name === 'DOCTOR' || user.ownedClinics.length > 0) continue;
+        if (user.role.name !== 'STAFF') continue;
+        await tx.session.deleteMany({ where: { userId } });
+        await tx.userPermission.deleteMany({ where: { userId } });
+        await tx.user.delete({ where: { id: userId } });
+      }
+    });
   }
 
   async requestAccount(actor: AuthenticatedUser, clinicId: string, dto: CreateAccountRequestInput, meta: RequestMeta) {

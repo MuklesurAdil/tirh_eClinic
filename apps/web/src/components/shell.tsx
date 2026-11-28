@@ -18,6 +18,7 @@ import {
   Users,
   Video,
   Building2,
+  Pill,
 } from 'lucide-react';
 import { AuthBackdrop } from '@/components/auth-backdrop';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ const ICONS: Record<string, typeof Home> = {
   '/records': FileText,
   '/consult': Video,
   '/prescriptions/lookup': FileText,
+  '/medicines': Pill,
   '/invoices': Receipt,
   '/account': UserRound,
 };
@@ -80,6 +82,12 @@ function linksFor(user: SessionUser) {
   if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
     items.push({ href: '/prescriptions/lookup', label: t('nav.rxLookup') });
   }
+  const canMedicines =
+    user.role === 'SUPER_ADMIN' ||
+    user.role === 'ADMIN' ||
+    user.role === 'DOCTOR' ||
+    Boolean(user.isClinicManager);
+  if (canMedicines) items.push({ href: '/medicines', label: t('nav.medicines') });
   const canBill =
     user.role === 'DOCTOR' ||
     user.role === 'ADMIN' ||
