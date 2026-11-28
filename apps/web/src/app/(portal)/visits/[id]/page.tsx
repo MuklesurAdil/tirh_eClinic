@@ -10,7 +10,7 @@ import { VitalsPanel } from '@/components/records/vitals-panel';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextArea, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import {
@@ -24,8 +24,9 @@ import {
   type Visit,
 } from '@/lib/records';
 import { useSession } from '@/lib/session';
+import { cardClass as card } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type Editing = { templateId: string; name: string; version: number; schema: FormDefinition; answers: FormAnswers };
 
@@ -76,7 +77,7 @@ export default function VisitPage() {
           if (active) setTemplates(list.filter((item) => item.isActive));
         }
       } catch (caught) {
-        if (active) setError(errorText(caught));
+        if (active) reportFormError(setError, caught);
       }
     })();
     return () => {
@@ -106,7 +107,7 @@ export default function VisitPage() {
       setMessage(t('visits.notesSaved'));
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setNoteErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -126,7 +127,7 @@ export default function VisitPage() {
       const detail = await api<CaseFormTemplateDetail>(`/case-forms/templates/${chosen}`);
       setEditing({ templateId: detail.id, name: detail.name, version: detail.version, schema: detail.schema, answers: {} });
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -148,7 +149,7 @@ export default function VisitPage() {
         // The banner is at the top of a long page, so bring the first problem into view.
         requestAnimationFrame(() => document.querySelector('[data-field-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
       }
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -156,7 +157,7 @@ export default function VisitPage() {
 
   return (
     <div className="space-y-6">
-      <Link href={visit ? `/records/${visit.recordId}` : '/records'} className="text-sm font-medium text-[var(--brand-dark)]">{t('visits.back')}</Link>
+      <Link href={visit ? `/records/${visit.recordId}` : '/records'} className="text-sm font-medium text-brand-dark">{t('visits.back')}</Link>
       <PageTitle
         title={t('visits.title')}
         intro={visit ? `${record?.name ?? ''} · ${t('visits.when', { date: formatDateTime(visit.visitedAt) })} · ${visit.clinicName}` : undefined}
@@ -176,11 +177,11 @@ export default function VisitPage() {
 
           <section className="space-y-4">
             <h2 className="text-lg font-semibold">{t('visits.formsTitle')}</h2>
-            {user.role === 'STAFF' ? <p className="text-sm text-[var(--muted)]">{t('visits.staffNoForms')}</p> : null}
+            {user.role === 'STAFF' ? <p className="text-sm text-muted">{t('visits.staffNoForms')}</p> : null}
 
             {canWrite && !editing ? (
               templates.length === 0 ? (
-                <p className="text-[var(--muted)]">{t('visits.noTemplates')}</p>
+                <p className="text-muted">{t('visits.noTemplates')}</p>
               ) : (
                 <div className={`${card} md:grid md:grid-cols-[1fr_auto] md:items-end md:gap-4 md:space-y-0`}>
                   <SelectField label={t('visits.chooseForm')} value={chosen} onChange={(event) => setChosen(event.target.value)}>
@@ -205,7 +206,7 @@ export default function VisitPage() {
               </div>
             ) : null}
 
-            {submissions.length === 0 && !editing ? <p className="text-[var(--muted)]">{t('visits.noForms')}</p> : null}
+            {submissions.length === 0 && !editing ? <p className="text-muted">{t('visits.noForms')}</p> : null}
             {!editing
               ? submissions.map((submission) => (
                   <details key={submission.id} className={card}>

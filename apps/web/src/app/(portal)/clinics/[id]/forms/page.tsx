@@ -7,13 +7,14 @@ import { FormBuilder } from '@/components/form-builder';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { CaseFormTemplate, CaseFormTemplateDetail, FormDefinition } from '@/lib/records';
 import { useSession } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type Draft = {
   id: string | null;
@@ -49,7 +50,7 @@ export default function CaseFormsPage() {
     try {
       setTemplates(await api<CaseFormTemplate[]>(`/case-forms/templates?clinicId=${clinicId}`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [clinicId]);
 
@@ -68,7 +69,7 @@ export default function CaseFormsPage() {
   }
 
   function fail(caught: unknown) {
-    setError(errorText(caught));
+    reportFormError(setError, caught);
     if (caught instanceof ApiError && caught.fieldErrors) setDetails(Object.values(caught.fieldErrors).flat());
   }
 
@@ -155,10 +156,10 @@ export default function CaseFormsPage() {
 
   return (
     <div className="space-y-6">
-      <Link href={`/clinics/${clinicId}`} className="text-sm font-medium text-[var(--brand-dark)]">{t('forms.back')}</Link>
+      <Link href={`/clinics/${clinicId}`} className="text-sm font-medium text-brand-dark">{t('forms.back')}</Link>
       <PageTitle title={t('forms.title')} intro={t('forms.intro')} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {details.length > 0 ? <ul className="list-disc pl-6 text-sm text-[var(--danger)]">{details.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
+      {details.length > 0 ? <ul className="list-disc pl-6 text-sm text-danger">{details.map((line, index) => <li key={index}>{line}</li>)}</ul> : null}
       {message ? <Notice>{message}</Notice> : null}
       {!canEdit ? <Notice>{t('forms.readOnly')}</Notice> : null}
 
@@ -179,14 +180,14 @@ export default function CaseFormsPage() {
       ) : null}
 
       {templates.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('forms.empty')}</p>
+        <p className="text-muted">{t('forms.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {templates.map((template) => (
             <li key={template.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div>
                 <p className="font-medium">{template.name}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {t('forms.version', { version: template.currentVersion })} · {template.isActive ? t('forms.active') : t('forms.inactive')} · {formatDateTime(template.updatedAt)}
                 </p>
               </div>

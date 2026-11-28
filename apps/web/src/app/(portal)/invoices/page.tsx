@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { DateField, SelectField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatDateTime, formatRupees, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Clinic = { id: string; name: string };
 type Invoice = {
@@ -25,7 +27,6 @@ type Invoice = {
 type Appointment = { id: string; startsAt: string; status: string; clinicName: string; patient: { name: string }; record?: { name: string } | null };
 type Summary = { totalPaise: number; count: number; byMode: Record<string, number> };
 
-const card = 'space-y-3 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 export default function InvoicesPage() {
   const { user } = useSession();
@@ -56,7 +57,7 @@ export default function InvoicesPage() {
         setSummary(collected);
       }
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [user, isPatient, clinicId, date]);
 
@@ -67,7 +68,7 @@ export default function InvoicesPage() {
         setClinics(list);
         setClinicId((current) => current || list[0]?.id || '');
       })
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [user, isPatient]);
 
   useEffect(() => {
@@ -96,7 +97,7 @@ export default function InvoicesPage() {
       const created = await api<Invoice>('/invoices', { method: 'POST', body: JSON.stringify({ appointmentId }) });
       window.location.href = `/invoices/${created.id}`;
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       setBusy(false);
     }
   }
@@ -119,7 +120,7 @@ export default function InvoicesPage() {
         <section className={card}>
           <h2 className="text-lg font-semibold">{t('billing.collections')}</h2>
           <p>{t('billing.collected', { amount: formatRupees(summary.totalPaise), count: summary.count })}</p>
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-sm text-muted">
             {t('billing.byMode', {
               cash: formatRupees(summary.byMode.CASH ?? 0),
               card: formatRupees(summary.byMode.CARD ?? 0),
@@ -133,14 +134,14 @@ export default function InvoicesPage() {
       {canCollect ? (
         <section className={card}>
           <h2 className="text-lg font-semibold">{t('billing.toInvoice')}</h2>
-          {appointments.length === 0 ? <p className="text-[var(--muted)]">{t('billing.noAppointments')}</p> : null}
-          {appointments.length > 0 && openAppointments.length === 0 ? <p className="text-[var(--muted)]">{t('billing.noneToInvoice')}</p> : null}
-          <ul className="divide-y divide-[var(--line)]">
+          {appointments.length === 0 ? <p className="text-muted">{t('billing.noAppointments')}</p> : null}
+          {appointments.length > 0 && openAppointments.length === 0 ? <p className="text-muted">{t('billing.noneToInvoice')}</p> : null}
+          <ul className="divide-y divide-line">
             {openAppointments.map((appointment) => (
               <li key={appointment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-medium">{appointment.record?.name ?? appointment.patient.name}</p>
-                  <p className="text-sm text-[var(--muted)]">{formatDateTime(appointment.startsAt)}</p>
+                  <p className="text-sm text-muted">{formatDateTime(appointment.startsAt)}</p>
                 </div>
                 <PrimaryButton disabled={busy} onClick={() => createInvoice(appointment.id)}>{t('billing.create')}</PrimaryButton>
               </li>
@@ -151,20 +152,20 @@ export default function InvoicesPage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t('billing.list')}</h2>
-        {invoices.length === 0 ? <p className="text-[var(--muted)]">{t('billing.empty')}</p> : null}
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        {invoices.length === 0 ? <p className="text-muted">{t('billing.empty')}</p> : null}
+        <ul className={listClass}>
           {invoices.map((invoice) => (
             <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
               <div>
                 <p className="font-medium">{invoice.recordName ?? invoice.patientName}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {invoice.clinicName} · {formatDateTime(invoice.appointmentStartsAt)} · {t(`billing.status.${invoice.status}`)}
                 </p>
               </div>
               <div className="text-right">
                 <p>{formatRupees(invoice.feePaise)}</p>
-                <p className="text-sm text-[var(--muted)]">{t('billing.due', { amount: formatRupees(invoice.duePaise) })}</p>
-                <Link href={`/invoices/${invoice.id}`} className="text-sm font-medium text-[var(--brand-dark)]">{t('billing.open')}</Link>
+                <p className="text-sm text-muted">{t('billing.due', { amount: formatRupees(invoice.duePaise) })}</p>
+                <Link href={`/invoices/${invoice.id}`} className="text-sm font-medium text-brand-dark">{t('billing.open')}</Link>
               </div>
             </li>
           ))}

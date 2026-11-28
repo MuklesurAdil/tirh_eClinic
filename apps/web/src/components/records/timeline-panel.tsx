@@ -4,11 +4,14 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Notice } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { Allergy, Attachment, TimelineEvent, Visit, Vital } from '@/lib/records';
 import { summarise } from './vitals-panel';
+import { cn } from '@/lib/cn';
+import { cardClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type PrescriptionEvent = { visitId: string; doctorName: string; medicines: string[] };
 
@@ -29,7 +32,7 @@ export function TimelinePanel({ recordId, canOpenVisits }: { recordId: string; c
         setEvents((current) => (before ? [...current, ...page.events] : page.events));
         setNext(page.nextBefore);
       } catch (caught) {
-        setError(errorText(caught));
+        reportFormError(setError, caught);
       } finally {
         setLoaded(true);
       }
@@ -44,14 +47,14 @@ export function TimelinePanel({ recordId, canOpenVisits }: { recordId: string; c
   return (
     <section className="space-y-4">
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {loaded && events.length === 0 && !error ? <p className="text-[var(--muted)]">{t('records.timelineEmpty')}</p> : null}
+      {loaded && events.length === 0 && !error ? <p className="text-muted">{t('records.timelineEmpty')}</p> : null}
       {events.length > 0 ? (
-        <ol className="space-y-3 border-l-2 border-[var(--line)] pl-4">
+        <ol className="space-y-3 border-l-2 border-line pl-4">
           {events.map((event) => (
-            <li key={`${event.type}-${event.id}`} className="relative rounded-2xl border border-[var(--line)] bg-white p-4">
-              <span className="absolute -left-[1.4rem] top-5 h-3 w-3 rounded-full bg-[var(--brand)]" aria-hidden />
-              <p className="text-sm font-medium text-[var(--brand-dark)]">{t(`records.event.${event.type}`)}</p>
-              <p className="text-sm text-[var(--muted)]">{formatDateTime(event.at)} · {event.clinicName}</p>
+            <li key={`${event.type}-${event.id}`} className={cn(cardClass, 'relative space-y-0 p-4')}>
+              <span className="absolute -left-[1.4rem] top-5 h-3 w-3 rounded-full bg-brand" aria-hidden />
+              <p className="text-sm font-medium text-brand-dark">{t(`records.event.${event.type}`)}</p>
+              <p className="text-sm text-muted">{formatDateTime(event.at)} · {event.clinicName}</p>
               <Body event={event} canOpenVisits={canOpenVisits} />
             </li>
           ))}
@@ -75,7 +78,7 @@ function Body({ event, canOpenVisits }: { event: TimelineEvent; canOpenVisits: b
           <p>{t('records.visit.with', { doctor: visit.doctorName })}</p>
           {visit.chiefComplaint ? <p>{visit.chiefComplaint}</p> : null}
           {canOpenVisits ? (
-            <Link href={`/visits/${visit.id}`} className="font-medium text-[var(--brand-dark)]">{t('records.visit.open')}</Link>
+            <Link href={`/visits/${visit.id}`} className="font-medium text-brand-dark">{t('records.visit.open')}</Link>
           ) : null}
         </div>
       );
@@ -100,7 +103,7 @@ function Body({ event, canOpenVisits }: { event: TimelineEvent; canOpenVisits: b
       return (
         <p className="mt-1 text-sm">
           {form.templateName} ({t('forms.version', { version: form.version })}){' '}
-          {canOpenVisits ? <Link href={`/visits/${form.visitId}`} className="font-medium text-[var(--brand-dark)]">{t('records.visit.open')}</Link> : null}
+          {canOpenVisits ? <Link href={`/visits/${form.visitId}`} className="font-medium text-brand-dark">{t('records.visit.open')}</Link> : null}
         </p>
       );
     }
@@ -109,7 +112,7 @@ function Body({ event, canOpenVisits }: { event: TimelineEvent; canOpenVisits: b
       return (
         <p className="mt-1 text-sm">
           {t('rx.doctor', { name: rx.doctorName })} · {rx.medicines.join(', ')}{' '}
-          <Link href={`/prescriptions/${event.id}`} className="font-medium text-[var(--brand-dark)]">{t('rx.open')}</Link>
+          <Link href={`/prescriptions/${event.id}`} className="font-medium text-brand-dark">{t('rx.open')}</Link>
         </p>
       );
     }

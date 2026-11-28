@@ -61,40 +61,6 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
   );
 }
 
-export function RadioGroup({
-  label,
-  name,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <fieldset className="text-sm font-medium text-ink">
-      <legend>{label}</legend>
-      <div className="mt-1 grid gap-2">
-        {options.map((option) => (
-          <label key={option.value} className="flex min-h-11 items-center gap-2 rounded-control border border-line px-3 font-normal">
-            <input
-              type="radio"
-              name={name}
-              className="h-5 w-5 accent-[var(--brand)]"
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            {option.label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 export function Drawer({
   open,
   title,

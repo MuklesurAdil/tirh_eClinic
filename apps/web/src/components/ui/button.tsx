@@ -10,16 +10,16 @@ const buttonStyles = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-brand text-white shadow-card hover:bg-[var(--brand-hover)]',
+        primary: 'bg-brand text-white shadow-card hover:bg-brand-hover',
         secondary: 'bg-brand-soft text-brand-dark hover:bg-brand/15',
         outline: 'border border-line bg-paper text-ink hover:bg-canvas',
         ghost: 'text-ink hover:bg-canvas',
-        danger: 'bg-[var(--danger-solid)] text-white hover:opacity-90',
+        danger: 'bg-danger-solid text-white hover:opacity-90',
       },
       size: {
-        sm: 'min-h-11 px-3 text-xs',
-        md: 'min-h-11',
-        lg: 'min-h-12 px-5 text-base',
+        sm: 'h-9 min-h-9 px-3 text-xs',
+        md: 'h-11 min-h-11',
+        lg: 'h-[52px] min-h-[52px] px-5 text-base',
       },
       fullWidth: {
         true: 'w-full',

@@ -5,12 +5,13 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { PatientImport } from '@/components/patient-import';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { BLOOD_GROUPS, GENDERS, RELATIONSHIPS, canOpenRecords, type RecordSummary } from '@/lib/records';
 import { useSession } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type Found = { id: string; name: string; mobile: string; records: RecordSummary[] };
 
@@ -30,18 +31,18 @@ export default function RecordsPage() {
 
 function RecordList({ records }: { records: RecordSummary[] }) {
   return (
-    <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+    <ul className={listClass}>
       {records.map((record) => (
         <li key={record.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div>
             <p className="font-medium">{record.name}</p>
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-muted">
               {record.kind === 'DEPENDENT' && record.relationship ? t(`records.relationship.${record.relationship}`) : t('records.self')}
               {record.ageYears != null ? ` · ${t('records.age', { years: record.ageYears })}` : ''}
               {record.gender ? ` · ${t(`records.gender.${record.gender}`)}` : ''}
             </p>
           </div>
-          <Link href={`/records/${record.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-[var(--brand)] px-4 text-sm font-medium text-white">
+          <Link href={`/records/${record.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 text-sm font-medium text-white">
             {t('records.open')}
           </Link>
         </li>
@@ -66,7 +67,7 @@ function MyRecords() {
     try {
       setRecords(await api<RecordSummary[]>('/records'));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, []);
 
@@ -92,7 +93,7 @@ function MyRecords() {
       await load();
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setFieldErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -140,7 +141,7 @@ function Lookup() {
     try {
       setFound(await api<Found>(`/patients/lookup?mobile=${encodeURIComponent(mobile)}`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 

@@ -3,10 +3,14 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
+import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { cardClass, listClass } from '@/components/ui/surface';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { reportFormError } from '@/lib/toast';
 
 type Clinic = {
   id: string;
@@ -37,7 +41,7 @@ export default function ClinicsPage() {
 
   useEffect(() => {
     if (!user || user.role === 'PATIENT') return;
-    api<Clinic[]>('/clinics').then(setClinics).catch((caught) => setError(errorText(caught)));
+    api<Clinic[]>('/clinics').then(setClinics).catch((caught) => reportFormError(setError, caught));
   }, [user]);
 
   if (!user || user.role === 'PATIENT') {
@@ -76,7 +80,7 @@ export default function ClinicsPage() {
       setManagerMobile('');
       setClinics(await api<Clinic[]>('/clinics'));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -86,7 +90,7 @@ export default function ClinicsPage() {
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {notice ? <Notice>{notice}</Notice> : null}
       {canCreate ? (
-        <form className="grid gap-4 rounded-2xl border border-[var(--line)] bg-white p-5 md:grid-cols-2" onSubmit={createClinic}>
+        <form className={cn(cardClass, 'grid gap-4 md:grid-cols-2')} onSubmit={createClinic}>
           <TextField label={t('clinics.name')} value={name} onChange={(event) => setName(event.target.value)} required />
           <TextField label={t('clinics.email')} type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           <TextField label={t('clinics.phone')} value={phone} onChange={(event) => setPhone(event.target.value)} required />
@@ -123,26 +127,23 @@ export default function ClinicsPage() {
         </form>
       ) : null}
       {clinics.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('clinics.empty')}</p>
+        <p className="text-muted">{t('clinics.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {clinics.map((clinic) => (
             <li key={clinic.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
               <div>
                 <p className="font-medium">{clinic.name}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {clinic.owner?.name ?? t('clinics.noDoctor')}
                   {clinic.manager ? ` · ${t('roles.CLINIC_MANAGER')}: ${clinic.manager.name}` : ''}
                   {' · '}
                   {clinic.isActive ? t('clinics.active') : t('clinics.inactive')}
                 </p>
               </div>
-              <Link
-                href={`/clinics/${clinic.id}`}
-                className="flex min-h-11 items-center rounded-lg border border-[var(--brand)] px-4 text-sm font-medium text-[var(--brand-dark)]"
-              >
-                {t('clinics.manage')}
-              </Link>
+              <Button type="button" variant="outline" asChild>
+                <Link href={`/clinics/${clinic.id}`}>{t('clinics.manage')}</Link>
+              </Button>
             </li>
           ))}
         </ul>

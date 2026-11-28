@@ -5,9 +5,12 @@ import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
 import { ConfirmDialog, DataTable } from '@/components/ui/kit';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { useSession, type RoleName, type SessionUser } from '@/lib/session';
+import { cn } from '@/lib/cn';
+import { cardClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Clinic = { id: string; name: string };
 type CreatedUser = { user: SessionUser; temporaryPassword?: string };
@@ -57,7 +60,7 @@ export default function UsersPage() {
       (user.role === 'DOCTOR' && user.permissions.includes('CAN_CREATE_STAFF')) ||
       Boolean(user.isClinicManager);
     if (!allowed) return;
-    load().catch((caught) => setError(errorText(caught)));
+    load().catch((caught) => reportFormError(setError, caught));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
@@ -88,7 +91,7 @@ export default function UsersPage() {
       setMobile('');
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -140,22 +143,22 @@ export default function UsersPage() {
       {notice ? <Notice>{notice}</Notice> : null}
 
       {isAdmin && pending.length > 0 ? (
-        <section className="space-y-3 rounded-control border border-line bg-paper p-5 shadow-card">
+        <section className={cn(cardClass, 'space-y-3')}>
           <h2 className="text-lg font-semibold">{t('users.pendingTitle')}</h2>
-          <ul className="divide-y divide-[var(--line)]">
+          <ul className="divide-y divide-line">
             {pending.map((person) => (
               <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <p className="font-medium">{person.name}</p>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="text-sm text-muted">
                     {t(`roles.${person.role}`)} · {person.email || person.mobile}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" onClick={() => decide(person, 'APPROVE').catch((caught) => setError(errorText(caught)))}>
+                  <Button type="button" onClick={() => decide(person, 'APPROVE').catch((caught) => reportFormError(setError, caught))}>
                     {t('users.approve')}
                   </Button>
-                  <Button type="button" variant="outline" onClick={() => decide(person, 'REJECT').catch((caught) => setError(errorText(caught)))}>
+                  <Button type="button" variant="outline" onClick={() => decide(person, 'REJECT').catch((caught) => reportFormError(setError, caught))}>
                     {t('users.reject')}
                   </Button>
                 </div>
@@ -165,7 +168,7 @@ export default function UsersPage() {
         </section>
       ) : null}
 
-      <form className="grid gap-4 rounded-control border border-line bg-paper p-5 shadow-card md:grid-cols-2" onSubmit={createUser}>
+      <form className={cn(cardClass, 'grid gap-4 md:grid-cols-2')} onSubmit={createUser}>
         <SelectField label={t('users.role')} value={role} onChange={(event) => setRole(event.target.value as RoleName)}>
           {roles.map((item) => (
             <option key={item} value={item}>
@@ -213,7 +216,7 @@ export default function UsersPage() {
         actions={(person) => (
           <>
             {canGrant && person.role === 'DOCTOR' ? (
-              <Button type="button" variant="outline" onClick={() => togglePermission(person).catch((caught) => setError(errorText(caught)))}>
+              <Button type="button" variant="outline" onClick={() => togglePermission(person).catch((caught) => reportFormError(setError, caught))}>
                 {person.permissions.includes('CAN_CREATE_STAFF') ? t('users.revoke') : t('users.grant')}
               </Button>
             ) : null}
@@ -223,7 +226,7 @@ export default function UsersPage() {
                 variant="outline"
                 onClick={() => {
                   if (person.isActive) setPendingPerson(person);
-                  else setActive(person).catch((caught) => setError(errorText(caught)));
+                  else setActive(person).catch((caught) => reportFormError(setError, caught));
                 }}
               >
                 {person.isActive ? t('users.deactivate') : t('users.reactivate')}
@@ -241,7 +244,7 @@ export default function UsersPage() {
         onConfirm={() => {
           const person = pendingPerson;
           setPendingPerson(null);
-          if (person) setActive(person).catch((caught) => setError(errorText(caught)));
+          if (person) setActive(person).catch((caught) => reportFormError(setError, caught));
         }}
       />
     </div>

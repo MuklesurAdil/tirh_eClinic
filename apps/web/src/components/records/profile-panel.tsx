@@ -2,12 +2,13 @@
 
 import { FormEvent, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
-import { SelectField, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { DateField, SelectField, TextField } from '@/components/ui/fields';
+import { ApiError, api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { BLOOD_GROUPS, GENDERS, type RecordSummary } from '@/lib/records';
+import { cardClass as card } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 /** The patient edits their own profile and their family members'. Clinic roles see it read-only. */
 export function ProfilePanel({ record, canEdit, onSaved }: { record: RecordSummary; canEdit: boolean; onSaved: (record: RecordSummary) => void }) {
@@ -41,7 +42,7 @@ export function ProfilePanel({ record, canEdit, onSaved }: { record: RecordSumma
       setMessage(t('records.profileSaved'));
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setFieldErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -50,12 +51,12 @@ export function ProfilePanel({ record, canEdit, onSaved }: { record: RecordSumma
   return (
     <form className={card} onSubmit={save}>
       <h2 className="text-lg font-semibold">{t('records.profileTitle')}</h2>
-      {own ? <p className="text-sm text-[var(--muted)]">{t('records.profileHint')}</p> : null}
+      {own ? <p className="text-sm text-muted">{t('records.profileHint')}</p> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label={t('common.name')} error={fieldErrors.name?.[0]} value={name} disabled={own || !canEdit} onChange={(event) => setName(event.target.value)} />
-        <TextField label={t('records.dob')} type="date" error={fieldErrors.dateOfBirth?.[0]} value={dateOfBirth} disabled={!canEdit} onChange={(event) => setDateOfBirth(event.target.value)} />
+        <DateField label={t('records.dob')} error={fieldErrors.dateOfBirth?.[0]} value={dateOfBirth} disabled={!canEdit} onChange={(event) => setDateOfBirth(event.target.value)} />
         <SelectField label={t('records.genderLabel')} value={gender} disabled={!canEdit} onChange={(event) => setGender(event.target.value)}>
           <option value="" />
           {GENDERS.map((item) => <option key={item} value={item}>{t(`records.gender.${item}`)}</option>)}

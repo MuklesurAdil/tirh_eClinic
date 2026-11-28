@@ -6,11 +6,13 @@ import { SlotPicker } from '@/components/slot-picker';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
 import { ConfirmDialog } from '@/components/ui/kit';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { addDays, dateInIst, formatDateTime, formatRupees, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { RecordSummary } from '@/lib/records';
 import { useSession } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type ClinicChoice = {
   id: string;
@@ -33,7 +35,6 @@ type Appointment = {
 };
 type FoundPatient = { id: string; name: string; mobile: string; records: RecordSummary[] };
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 function personLabel(record: RecordSummary): string {
   return record.kind === 'SELF'
@@ -76,7 +77,7 @@ export default function AppointmentsPage() {
         setClinics(list);
         setClinicId((current) => current || (isViewOnly ? '' : list[0]?.id ?? ''));
       })
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [isViewOnly, user]);
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export default function AppointmentsPage() {
         setMyRecords(list);
         setRecordId((current) => current || list[0]?.id || '');
       })
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [user?.role]);
 
   const load = useCallback(async () => {
@@ -99,7 +100,7 @@ export default function AppointmentsPage() {
     try {
       setAppointments(await api<Appointment[]>(`/appointments?${query.toString()}`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [clinicId, user]);
 
@@ -135,7 +136,7 @@ export default function AppointmentsPage() {
       setMessage(done);
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setVersion((current) => current + 1);
       setBusy(false);
@@ -151,7 +152,7 @@ export default function AppointmentsPage() {
       setPatient(found);
       setRecordId(found.records[0]?.id ?? '');
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -191,7 +192,7 @@ export default function AppointmentsPage() {
       });
       window.location.href = `/consult/${consult.id}`;
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       setBusy(false);
     }
   }
@@ -202,7 +203,7 @@ export default function AppointmentsPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-medium">{formatDateTime(appointment.startsAt)}</p>
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-muted">
               {appointment.clinicName}
               {isPatient && appointment.record?.kind !== 'DEPENDENT' ? '' : ` · ${appointment.record?.name ?? appointment.patient.name}`}
               {' · '}
@@ -249,7 +250,7 @@ export default function AppointmentsPage() {
       {isViewOnly ? <Notice>{t('appointments.readOnlyNote')}</Notice> : null}
 
       {clinics.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('appointments.noClinics')}</p>
+        <p className="text-muted">{t('appointments.noClinics')}</p>
       ) : (
         <section className={card}>
           <h2 className="text-lg font-semibold">{canBook ? t('appointments.bookTitle') : t('appointments.upcoming')}</h2>
@@ -265,7 +266,7 @@ export default function AppointmentsPage() {
             {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
           </SelectField>
           {selected && canBook ? (
-            <div className="text-sm text-[var(--muted)]">
+            <div className="text-sm text-muted">
               <p>{t('appointments.doctor')}: {selected.doctorName ?? selected.owner?.name}</p>
               {selected.address ? <p>{selected.address}</p> : null}
               {selected.consultationFeePaise != null ? (
@@ -282,7 +283,7 @@ export default function AppointmentsPage() {
                 </div>
                 <PrimaryButton onClick={findPatient} disabled={mobile.trim().length < 8}>{t('appointments.findPatient')}</PrimaryButton>
               </div>
-              {patient ? <Notice>{t('appointments.patientFound', { name: patient.name })}</Notice> : <p className="text-sm text-[var(--muted)]">{t('appointments.choosePatient')}</p>}
+              {patient ? <Notice>{t('appointments.patientFound', { name: patient.name })}</Notice> : <p className="text-sm text-muted">{t('appointments.choosePatient')}</p>}
               {patient && patient.records.length > 1 ? (
                 <SelectField label={t('appointments.forRecord')} value={recordId} onChange={(event) => setRecordId(event.target.value)}>
                   {patient.records.map((record) => (
@@ -310,9 +311,9 @@ export default function AppointmentsPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t('appointments.upcoming')}</h2>
         {upcoming.length === 0 ? (
-          <p className="text-[var(--muted)]">{t('appointments.empty')}</p>
+          <p className="text-muted">{t('appointments.empty')}</p>
         ) : (
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+          <ul className={listClass}>
             {upcoming.map((appointment) => renderRow(appointment, true))}
           </ul>
         )}
@@ -321,9 +322,9 @@ export default function AppointmentsPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t('appointments.recent')}</h2>
         {recent.length === 0 ? (
-          <p className="text-[var(--muted)]">{t('appointments.emptyRecent')}</p>
+          <p className="text-muted">{t('appointments.emptyRecent')}</p>
         ) : (
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+          <ul className={listClass}>
             {recent.map((appointment) => renderRow(appointment, false))}
           </ul>
         )}

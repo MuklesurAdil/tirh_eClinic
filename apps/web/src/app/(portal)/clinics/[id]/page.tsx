@@ -9,10 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/controls';
 import { SelectField, TextArea, TextField } from '@/components/ui/fields';
 import { WindowEditor, type WindowRow } from '@/components/window-editor';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatRupees } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { cardClass as card } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Timing = { weekday: number; open: string; close: string };
 type Clinic = {
@@ -33,7 +35,6 @@ type Clinic = {
 };
 type AvailabilityResponse = { windows: { weekday: number; start: string; end: string; slotMinutes: number }[] };
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 export default function ClinicSettingsPage() {
   const { user } = useSession();
@@ -92,7 +93,7 @@ export default function ClinicSettingsPage() {
           setWindows([]);
         }
       } catch (caught) {
-        if (active) setError(errorText(caught));
+        if (active) reportFormError(setError, caught);
       }
     })();
     return () => {
@@ -116,7 +117,7 @@ export default function ClinicSettingsPage() {
       await action();
       setMessage(done);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -175,7 +176,7 @@ export default function ClinicSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/clinics" className="text-sm font-medium text-[var(--brand-dark)]">{t('clinics.back')}</Link>
+      <Link href="/clinics" className="text-sm font-medium text-brand-dark">{t('clinics.back')}</Link>
       <PageTitle title={clinic?.name ?? t('clinics.title')} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
@@ -192,7 +193,7 @@ export default function ClinicSettingsPage() {
             <TextField label={t('clinics.logoUrl')} type="url" value={logoUrl} disabled={!canEdit} onChange={(event) => setLogoUrl(event.target.value)} />
             <div className="space-y-2">
               <h3 className="font-medium">{t('clinics.timingsTitle')}</h3>
-              <p className="text-sm text-[var(--muted)]">{t('clinics.timingsHint')}</p>
+              <p className="text-sm text-muted">{t('clinics.timingsHint')}</p>
               <WindowEditor rows={timings} onChange={setTimings} withSlot={false} disabled={!canEdit} />
             </div>
             {canEdit ? <PrimaryButton type="submit">{t('clinics.saveProfile')}</PrimaryButton> : null}
@@ -201,7 +202,7 @@ export default function ClinicSettingsPage() {
           {canEdit ? (
             <section className={card}>
               <h2 className="text-lg font-semibold">{t('clinics.shareTitle')}</h2>
-              <p className="text-sm text-[var(--muted)]">{t('clinics.shareHint')}</p>
+              <p className="text-sm text-muted">{t('clinics.shareHint')}</p>
               <Checkbox
                 label={t('clinics.shareLabel')}
                 checked={sharePrescriptions}
@@ -220,7 +221,7 @@ export default function ClinicSettingsPage() {
 
           <form className={card} onSubmit={saveFee}>
             <h2 className="text-lg font-semibold">{t('clinics.feeTitle')}</h2>
-            <p className="text-sm text-[var(--muted)]">{t('clinics.feeHint')}</p>
+            <p className="text-sm text-muted">{t('clinics.feeHint')}</p>
             <p className="font-medium">
               {clinic.consultationFeePaise == null
                 ? t('clinics.feeNotSet')
@@ -246,9 +247,9 @@ export default function ClinicSettingsPage() {
 
           <form className={card} onSubmit={saveAvailability}>
             <h2 className="text-lg font-semibold">{t('clinics.availabilityTitle')}</h2>
-            <p className="text-sm text-[var(--muted)]">{t('clinics.availabilityHint')}</p>
+            <p className="text-sm text-muted">{t('clinics.availabilityHint')}</p>
             {!hasDoctor ? <Notice>{t('clinics.availabilityNeedsDoctor')}</Notice> : null}
-            {hasDoctor && windows.length === 0 ? <p className="text-[var(--muted)]">{t('clinics.noWindows')}</p> : null}
+            {hasDoctor && windows.length === 0 ? <p className="text-muted">{t('clinics.noWindows')}</p> : null}
             <WindowEditor rows={windows} onChange={setWindows} withSlot disabled={!canEditAvailability} />
             {canEditAvailability ? <PrimaryButton type="submit">{t('clinics.saveAvailability')}</PrimaryButton> : null}
           </form>
@@ -257,9 +258,9 @@ export default function ClinicSettingsPage() {
             <>
               <section className={card}>
                 <h2 className="text-lg font-semibold">{t('clinics.formsLink')}</h2>
-                <Link href={`/clinics/${clinicId}/forms`} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--brand)] px-4 font-medium text-[var(--brand-dark)]">
-                  {t('clinics.formsLink')}
-                </Link>
+                <Button type="button" variant="outline" asChild>
+                  <Link href={`/clinics/${clinicId}/forms`}>{t('clinics.formsLink')}</Link>
+                </Button>
               </section>
               <StaffAccess clinicId={clinicId} canEdit={canEdit} />
               {isAdmin ? (
@@ -276,12 +277,12 @@ export default function ClinicSettingsPage() {
                       });
                       setMessage(t('clinics.planSaved'));
                     } catch (caught) {
-                      setError(errorText(caught));
+                      reportFormError(setError, caught);
                     }
                   }}
                 >
                   <h2 className="text-lg font-semibold">{t('clinics.planTitle')}</h2>
-                  <p className="text-sm text-[var(--muted)]">{t('clinics.planHint')}</p>
+                  <p className="text-sm text-muted">{t('clinics.planHint')}</p>
                   <div className="flex flex-wrap gap-4">
                     {(Object.keys(modules) as Array<keyof typeof modules>).map((key) => (
                       <Checkbox
@@ -299,7 +300,7 @@ export default function ClinicSettingsPage() {
               {isOwner || isAdmin ? (
                 <section className={card}>
                   <h2 className="text-lg font-semibold">{t('clinics.exportTitle')}</h2>
-                  <p className="text-sm text-[var(--muted)]">{t('clinics.exportHint')}</p>
+                  <p className="text-sm text-muted">{t('clinics.exportHint')}</p>
                   <PrimaryButton
                     onClick={async () => {
                       setError('');
@@ -312,7 +313,7 @@ export default function ClinicSettingsPage() {
                         link.click();
                         URL.revokeObjectURL(url);
                       } catch (caught) {
-                        setError(errorText(caught));
+                        reportFormError(setError, caught);
                       }
                     }}
                   >
@@ -342,7 +343,7 @@ function AccountRequests({ clinicId }: { clinicId: string }) {
   }
 
   useEffect(() => {
-    load().catch((caught) => setError(errorText(caught)));
+    load().catch((caught) => reportFormError(setError, caught));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicId]);
 
@@ -361,14 +362,14 @@ function AccountRequests({ clinicId }: { clinicId: string }) {
       setMobile('');
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
   return (
     <section className={card}>
       <h2 className="text-lg font-semibold">{t('clinics.requestsTitle')}</h2>
-      <p className="text-sm text-[var(--muted)]">{t('clinics.requestsHint')}</p>
+      <p className="text-sm text-muted">{t('clinics.requestsHint')}</p>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {notice ? <Notice>{notice}</Notice> : null}
       <form className="grid gap-4 md:grid-cols-2" onSubmit={submit}>
@@ -384,15 +385,15 @@ function AccountRequests({ clinicId }: { clinicId: string }) {
         </div>
       </form>
       {requests.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">{t('clinics.requestsEmpty')}</p>
+        <p className="text-sm text-muted">{t('clinics.requestsEmpty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+        <ul className="divide-y divide-line rounded-xl border border-line">
           {requests.map((item) => (
             <li key={item.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
               <span>
                 {item.name} · {t(`roles.${item.role}` as 'roles.DOCTOR')}
               </span>
-              <span className="text-[var(--muted)]">{t(`users.approval.${item.approvalStatus}`)}</span>
+              <span className="text-muted">{t(`users.approval.${item.approvalStatus}`)}</span>
             </li>
           ))}
         </ul>
@@ -418,9 +419,9 @@ function ShareClinic({ clinicId }: { clinicId: string }) {
   return (
     <section className={card}>
       <h2 className="text-lg font-semibold">{t('queue.embedLink')}</h2>
-      <p className="text-sm text-[var(--muted)]">{t('queue.embedHint')}</p>
-      {booking ? <p className="break-all text-sm"><a className="text-[var(--brand-dark)]" href={booking}>{booking}</a></p> : null}
-      {board ? <p className="break-all text-sm"><a className="text-[var(--brand-dark)]" href={board}>{t('queue.boardLink')}</a></p> : null}
+      <p className="text-sm text-muted">{t('queue.embedHint')}</p>
+      {booking ? <p className="break-all text-sm"><a className="text-brand-dark" href={booking}>{booking}</a></p> : null}
+      {board ? <p className="break-all text-sm"><a className="text-brand-dark" href={board}>{t('queue.boardLink')}</a></p> : null}
       <TextArea label={t('queue.embedLink')} rows={3} readOnly value={frame} />
       <Button
         type="button"

@@ -21,6 +21,7 @@ module.exports = {
       },
       colors: {
         canvas: 'var(--bg)',
+        page: 'var(--page)',
         paper: 'var(--paper)',
         ink: 'var(--ink)',
         muted: 'var(--muted)',
@@ -29,7 +30,12 @@ module.exports = {
           DEFAULT: 'var(--brand)',
           dark: 'var(--brand-dark)',
           soft: 'var(--brand-soft)',
+          hover: 'var(--brand-hover)',
         },
+        label: 'var(--label)',
+        placeholder: 'var(--placeholder)',
+        'control-hover': 'var(--control-hover)',
+        'danger-solid': 'var(--danger-solid)',
         accent: {
           DEFAULT: 'var(--accent)',
           soft: 'var(--accent-soft)',

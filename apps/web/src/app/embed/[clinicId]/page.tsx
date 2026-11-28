@@ -4,12 +4,17 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Notice, PrimaryButton } from '@/components/shell';
-import { TextField } from '@/components/ui/fields';
+import { OtpField } from '@/components/ui/controls';
+import { PhoneField } from '@/components/ui/fields';
+import { PageShell } from '@/components/ui/page-shell';
 import { SlotPicker } from '@/components/slot-picker';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatRupees } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { reportFormError, toastSuccess } from '@/lib/toast';
+import { cn } from '@/lib/cn';
+import { cardClass } from '@/components/ui/surface';
 
 type PublicClinic = {
   id: string;
@@ -53,7 +58,7 @@ export default function EmbedBookingPage() {
       setDevOtp(result.devOtp ?? '');
       setSent(true);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -71,7 +76,7 @@ export default function EmbedBookingPage() {
       const me = await establish(result.accessToken);
       if (me.role === 'PATIENT' && pendingStart) await book(pendingStart);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -85,9 +90,10 @@ export default function EmbedBookingPage() {
       await api('/appointments', { method: 'POST', body: JSON.stringify({ clinicId, startsAt }) });
       setPendingStart('');
       setMessage(t('embed.booked'));
+      toastSuccess(t('embed.booked'));
       setRefreshKey((value) => value + 1);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -101,7 +107,7 @@ export default function EmbedBookingPage() {
       return;
     }
     if (user.role !== 'PATIENT') {
-      setError(t('embed.patientOnly'));
+      reportFormError(setError, t('embed.patientOnly'));
       return;
     }
     void book(startsAt);
@@ -109,49 +115,63 @@ export default function EmbedBookingPage() {
 
   if (missing) {
     return (
-      <main id="main" className="mx-auto max-w-lg px-4 py-10">
-        <Notice tone="danger">{t('embed.unavailable')}</Notice>
-      </main>
+      <PageShell tone="public" className="flex min-h-screen items-center justify-center px-4">
+        <main id="main" className={cn(cardClass, 'w-full max-w-lg')}>
+          <Notice tone="danger">{t('embed.unavailable')}</Notice>
+        </main>
+      </PageShell>
     );
   }
 
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-lg flex-col px-4 py-10">
-      <p className="text-sm font-medium text-[var(--brand)]">{t('appName')}</p>
-      <h1 className="mt-2 text-3xl font-semibold">{clinic?.name ?? t('embed.title')}</h1>
-      {clinic ? <p className="mt-2 text-[var(--muted)]">{t('embed.intro', { doctor: clinic.doctorName, clinic: clinic.name })}</p> : null}
-      {clinic?.address ? <p className="mt-1 text-sm">{clinic.address}</p> : null}
-      {clinic?.consultationFeePaise != null ? (
-        <p className="mt-1 text-sm">{t('embed.fee', { amount: formatRupees(clinic.consultationFeePaise) })}</p>
-      ) : null}
-
-      <div className="mt-6 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        {message ? <Notice>{message}</Notice> : null}
-        {!ready ? <p role="status">{t('common.loading')}</p> : null}
-        {clinic ? <SlotPicker clinicId={clinic.id} source="public" busy={busy} refreshKey={refreshKey} onPick={choose} /> : null}
-        {ready && user && user.role !== 'PATIENT' ? <Notice>{t('embed.patientOnly')}</Notice> : null}
-        {ready && !user ? (
-          <>
-            <h2 className="text-lg font-semibold">{t('embed.signIn')}</h2>
-            {devOtp ? <p className="text-sm">{t('otp.devCode', { code: devOtp })}</p> : null}
-            {!sent ? (
-              <form className="space-y-4" onSubmit={requestCode}>
-                <TextField label={t('common.mobile')} inputMode="tel" autoComplete="tel" value={mobile} onChange={(event) => setMobile(event.target.value)} required />
-                <PrimaryButton type="submit" disabled={busy} className="w-full">{t('otp.request')}</PrimaryButton>
-              </form>
-            ) : (
-              <form className="space-y-4" onSubmit={verify}>
-                <TextField label={t('otp.code')} inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} required />
-                <PrimaryButton type="submit" disabled={busy} className="w-full">{t('otp.verify')}</PrimaryButton>
-              </form>
-            )}
-            <Link className="inline-flex min-h-11 items-center text-sm text-[var(--brand)]" href={`/register?next=${encodeURIComponent(`/embed/${clinicId}`)}`}>
-              {t('embed.newPatient')}
-            </Link>
-          </>
+    <PageShell tone="public">
+      <main id="main" className="mx-auto flex min-h-screen max-w-lg flex-col px-4 py-10">
+        <p className="text-sm font-medium text-brand">{t('appName')}</p>
+        <h1 className="mt-2 text-3xl font-semibold">{clinic?.name ?? t('embed.title')}</h1>
+        {clinic ? <p className="mt-2 text-muted">{t('embed.intro', { doctor: clinic.doctorName, clinic: clinic.name })}</p> : null}
+        {clinic?.address ? <p className="mt-1 text-sm">{clinic.address}</p> : null}
+        {clinic?.consultationFeePaise != null ? (
+          <p className="mt-1 text-sm">{t('embed.fee', { amount: formatRupees(clinic.consultationFeePaise) })}</p>
         ) : null}
-      </div>
-    </main>
+
+        <div className={cn(cardClass, 'mt-6 space-y-5')}>
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          {message ? <Notice tone="success">{message}</Notice> : null}
+          {!ready ? <p role="status">{t('common.loading')}</p> : null}
+          {clinic ? <SlotPicker clinicId={clinic.id} source="public" busy={busy} refreshKey={refreshKey} onPick={choose} /> : null}
+          {ready && user && user.role !== 'PATIENT' ? <Notice>{t('embed.patientOnly')}</Notice> : null}
+          {ready && !user ? (
+            <>
+              <h2 className="text-lg font-semibold">{t('embed.signIn')}</h2>
+              {devOtp ? <p className="text-sm">{t('otp.devCode', { code: devOtp })}</p> : null}
+              {!sent ? (
+                <form className="space-y-5" onSubmit={requestCode}>
+                  <PhoneField label={t('common.mobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} required />
+                  <PrimaryButton type="submit" loading={busy} className="w-full">{t('otp.request')}</PrimaryButton>
+                </form>
+              ) : (
+                <form className="space-y-5" onSubmit={verify}>
+                  <OtpField
+                    label={t('otp.code')}
+                    value={code}
+                    onChange={setCode}
+                    onResend={() => {
+                      void api('/auth/otp/request', {
+                        method: 'POST',
+                        body: JSON.stringify({ mobile, purpose: 'LOGIN' }),
+                      }).catch((caught) => reportFormError(setError, caught));
+                    }}
+                  />
+                  <PrimaryButton type="submit" loading={busy} className="w-full">{t('otp.verify')}</PrimaryButton>
+                </form>
+              )}
+              <Link className="inline-flex min-h-11 items-center text-sm text-brand" href={`/register?next=${encodeURIComponent(`/embed/${clinicId}`)}`}>
+                {t('embed.newPatient')}
+              </Link>
+            </>
+          ) : null}
+        </div>
+      </main>
+    </PageShell>
   );
 }

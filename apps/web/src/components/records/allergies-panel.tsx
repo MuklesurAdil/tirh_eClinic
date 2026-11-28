@@ -4,12 +4,13 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { ALLERGY_SEVERITIES, type Allergy, type ClinicChoice } from '@/lib/records';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 export function AllergiesPanel({ recordId, clinics, canEdit }: { recordId: string; clinics: ClinicChoice[]; canEdit: boolean }) {
   const [items, setItems] = useState<Allergy[]>([]);
@@ -26,7 +27,7 @@ export function AllergiesPanel({ recordId, clinics, canEdit }: { recordId: strin
     try {
       setItems(await api<Allergy[]>(`/records/${recordId}/allergies`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [recordId]);
 
@@ -56,7 +57,7 @@ export function AllergiesPanel({ recordId, clinics, canEdit }: { recordId: strin
       await load();
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setFieldErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -70,14 +71,14 @@ export function AllergiesPanel({ recordId, clinics, canEdit }: { recordId: strin
       setMessage(t('records.allergy.resolved'));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold">{t('records.allergy.title')}</h2>
-      <p className="text-sm text-[var(--muted)]">{t('records.allergy.clinicNote')}</p>
+      <p className="text-sm text-muted">{t('records.allergy.clinicNote')}</p>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
 
@@ -99,17 +100,17 @@ export function AllergiesPanel({ recordId, clinics, canEdit }: { recordId: strin
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('records.allergy.empty')}</p>
+        <p className="text-muted">{t('records.allergy.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {items.map((row) => (
             <li key={row.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
               <div>
-                <p className={`font-medium ${row.resolvedAt ? 'text-[var(--muted)] line-through' : ''}`}>
+                <p className={`font-medium ${row.resolvedAt ? 'text-muted line-through' : ''}`}>
                   {row.substance} · {t(`records.allergy.severities.${row.severity}`)}
                 </p>
                 {row.reaction ? <p className="text-sm">{row.reaction}</p> : null}
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {row.clinicName} · {row.recordedByName} · {formatDateTime(row.createdAt)}
                   {row.resolvedAt ? ` · ${t('records.allergy.resolvedOn', { date: formatDateTime(row.resolvedAt) })}` : ''}
                 </p>

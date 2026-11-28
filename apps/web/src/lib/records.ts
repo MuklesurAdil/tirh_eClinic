@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from './api';
 import type { SessionUser } from './session';
+import { reportFormError } from '@/lib/toast';
 
 // The API validates every one of these again. They only drive what the screens offer.
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
@@ -160,7 +161,7 @@ export function useClinics(user: SessionUser | null) {
     if (!user) return;
     api<ClinicChoice[]>(user.role === 'PATIENT' ? '/clinics/bookable' : '/clinics')
       .then(setClinics)
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [user]);
   return { clinics, error };
 }

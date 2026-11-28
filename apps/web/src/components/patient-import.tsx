@@ -3,13 +3,15 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { SelectField, TextField } from '@/components/ui/fields';
-import { api, downloadFile, errorText } from '@/lib/api';
+import { FileUpload } from '@/components/ui/controls';
+import { SelectField } from '@/components/ui/fields';
+import { api, downloadFile } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { useClinics } from '@/lib/records';
 import type { SessionUser } from '@/lib/session';
+import { reportFormError, toastSuccess } from '@/lib/toast';
+import { cardClass as card } from '@/components/ui/surface';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type DirectoryRow = {
   id: string;
@@ -44,7 +46,7 @@ export function PatientImport({ user }: { user: SessionUser }) {
     try {
       setPeople(await api<DirectoryRow[]>(`/clinics/${clinicId}/imported-patients`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [clinicId]);
 
@@ -65,9 +67,10 @@ export function PatientImport({ user }: { user: SessionUser }) {
       setReport(result);
       setFile(null);
       setFileKey((value) => value + 1);
+      toastSuccess(t('records.importResult', { accepted: result.accepted, rejected: result.rejected }));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -78,7 +81,7 @@ export function PatientImport({ user }: { user: SessionUser }) {
   return (
     <section className={card}>
       <h2 className="text-lg font-semibold">{t('records.importTitle')}</h2>
-      <p className="text-sm text-[var(--muted)]">{t('records.importHint')}</p>
+      <p className="text-sm text-muted">{t('records.importHint')}</p>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {report ? <Notice>{t('records.importResult', { accepted: report.accepted, rejected: report.rejected })}</Notice> : null}
       {canImport ? (
@@ -90,12 +93,11 @@ export function PatientImport({ user }: { user: SessionUser }) {
               ))}
             </SelectField>
           ) : null}
-          <TextField
+          <FileUpload
             key={fileKey}
             label={t('records.importFile')}
-            type="file"
             accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            onFile={(next) => setFile(next)}
           />
           <div className="flex flex-wrap gap-3">
             <PrimaryButton type="submit" disabled={busy || !file}>{t('records.importButton')}</PrimaryButton>
@@ -103,7 +105,7 @@ export function PatientImport({ user }: { user: SessionUser }) {
               type="button"
               variant="secondary"
               onClick={() => {
-                void downloadFile(`/clinics/${clinicId}/patient-imports/template`, 'patient-import.xlsx').catch((caught) => setError(errorText(caught)));
+                void downloadFile(`/clinics/${clinicId}/patient-imports/template`, 'patient-import.xlsx').catch((caught) => reportFormError(setError, caught));
               }}
             >
               {t('records.importTemplate')}
@@ -125,13 +127,13 @@ export function PatientImport({ user }: { user: SessionUser }) {
         </ul>
       ) : null}
       {people.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">{t('records.importEmpty')}</p>
+        <p className="text-sm text-muted">{t('records.importEmpty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)]">
+        <ul className="divide-y divide-line">
           {people.map((person) => (
             <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
               <span>{person.name} · {person.mobile}</span>
-              <span className="text-[var(--muted)]">{person.registered ? t('records.importRegistered') : t('records.importWaiting')}</span>
+              <span className="text-muted">{person.registered ? t('records.importRegistered') : t('records.importWaiting')}</span>
             </li>
           ))}
         </ul>

@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Notice } from '@/components/shell';
 import { Checkbox } from '@/components/ui/controls';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
+import { cardClass as card } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type StaffMember = { id: string; name: string; mobile: string | null; email: string | null; isActive: boolean; permissions: string[] };
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 /** The clinic's owner decides which patient-record permissions each staff member holds. */
 export function StaffAccess({ clinicId, canEdit }: { clinicId: string; canEdit: boolean }) {
@@ -21,7 +22,7 @@ export function StaffAccess({ clinicId, canEdit }: { clinicId: string; canEdit: 
     try {
       setStaff(await api<StaffMember[]>(`/users/clinic-staff?clinicId=${clinicId}`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setLoaded(true);
     }
@@ -45,18 +46,18 @@ export function StaffAccess({ clinicId, canEdit }: { clinicId: string; canEdit: 
       setMessage(t('clinics.staffSaved', { name: member.name }));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
   return (
     <section className={card}>
       <h2 className="text-lg font-semibold">{t('clinics.staffAccessTitle')}</h2>
-      <p className="text-sm text-[var(--muted)]">{t('clinics.staffAccessHint')}</p>
+      <p className="text-sm text-muted">{t('clinics.staffAccessHint')}</p>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
-      {loaded && staff.length === 0 ? <p className="text-[var(--muted)]">{t('clinics.staffNone')}</p> : null}
-      <ul className="divide-y divide-[var(--line)]">
+      {loaded && staff.length === 0 ? <p className="text-muted">{t('clinics.staffNone')}</p> : null}
+      <ul className="divide-y divide-line">
         {staff.map((member) => {
           const canView = member.permissions.includes('RECORDS_VIEW') || member.permissions.includes('RECORDS_EDIT');
           const canChange = member.permissions.includes('RECORDS_EDIT');

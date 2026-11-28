@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "files": ["src/app/(portal)/account/page.tsx", "src/app/(portal)/appointments/page.tsx", "src/app/(portal)/clinics/[id]/forms/page.tsx", "src/app/(portal)/clinics/[id]/page.tsx", "src/app/(portal)/clinics/page.tsx", "src/app/(portal)/consult/[id]/page.tsx", "src/app/(portal)/consult/page.tsx", "src/app/(portal)/dashboard/page.tsx", "src/app/(portal)/invoices/[id]/page.tsx", "src/app/(portal)/invoices/page.tsx", "src/app/(portal)/layout.tsx", "src/app/(portal)/prescriptions/[id]/page.tsx", "src/app/(portal)/prescriptions/lookup/page.tsx", "src/app/(portal)/queue/page.tsx", "src/app/(portal)/records/[id]/page.tsx", "src/app/(portal)/records/page.tsx", "src/app/(portal)/users/page.tsx", "src/app/(portal)/visits/[id]/page.tsx", "src/app/board/[clinicId]/page.tsx", "src/app/design-system/page.tsx", "src/app/embed/[clinicId]/page.tsx", "src/app/error.tsx", "src/app/first-login/page.tsx", "src/app/forbidden/page.tsx", "src/app/forgot-password/page.tsx", "src/app/layout.tsx", "src/app/login/otp/page.tsx", "src/app/login/page.tsx", "src/app/not-found.tsx", "src/app/page.tsx", "src/app/register/page.tsx", "src/components/auth-backdrop.tsx", "src/components/consult-chat.tsx", "src/components/design-system.tsx", "src/components/form-builder.tsx", "src/components/form-renderer.tsx", "src/components/patient-import.tsx", "src/components/prescription-panel.tsx", "src/components/records/allergies-panel.tsx", "src/components/records/files-panel.tsx", "src/components/records/profile-panel.tsx", "src/components/records/timeline-panel.tsx", "src/components/records/visits-panel.tsx", "src/components/records/vitals-panel.tsx", "src/components/shell.tsx", "src/components/slot-picker.tsx", "src/components/staff-access.tsx", "src/components/ui/button.tsx", "src/components/ui/controls.tsx", "src/components/ui/fields.tsx", "src/components/ui/kit.tsx", "src/components/ui/page-shell.tsx", "src/components/ui/surface.tsx", "src/components/window-editor.tsx", "src/lib/session.tsx", "src/lib/api.ts", "src/lib/cn.ts", "src/lib/datetime.ts", "src/lib/form-schemas.ts", "src/lib/i18n.ts", "src/lib/messages.ts", "src/lib/records.ts", "src/lib/return-path.ts", "src/lib/toast.ts", "src/lib/webrtc.ts"]
+}

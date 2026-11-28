@@ -6,10 +6,12 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatDateTime, formatRupees } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { cardClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Payment = { id: string; mode: string; amountPaise: number; reference: string | null; receivedAt: string; receivedByName: string };
 type Invoice = {
@@ -43,7 +45,7 @@ export default function InvoicePage() {
       setInvoice(loaded);
       setRupees((loaded.duePaise / 100).toFixed(2));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [id]);
 
@@ -68,7 +70,7 @@ export default function InvoicePage() {
       setRupees((updated.duePaise / 100).toFixed(2));
       setReference('');
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -83,7 +85,7 @@ export default function InvoicePage() {
       setInvoice(updated);
       setRupees((updated.duePaise / 100).toFixed(2));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -96,7 +98,7 @@ export default function InvoicePage() {
       const signed = await api<{ url: string }>(`/invoices/${invoice.id}/receipt`);
       window.location.assign(signed.url);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -108,11 +110,11 @@ export default function InvoicePage() {
       />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {invoice ? (
-        <section className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+        <section className={cardClass}>
           <p>{t('billing.feeLine', { amount: formatRupees(invoice.feePaise) })}</p>
           <p>{t('billing.paidLine', { amount: formatRupees(invoice.paidPaise) })}</p>
           <p className="font-medium">{t('billing.due', { amount: formatRupees(invoice.duePaise) })} · {t(`billing.status.${invoice.status}`)}</p>
-          <ul className="divide-y divide-[var(--line)] text-sm">
+          <ul className="divide-y divide-line text-sm">
             {invoice.payments.map((payment) => (
               <li key={payment.id} className="py-2">
                 {t(`billing.mode.${payment.mode}`)} · {formatRupees(payment.amountPaise)}
@@ -144,7 +146,7 @@ export default function InvoicePage() {
           ) : null}
         </section>
       ) : null}
-      <Link href="/invoices" className="inline-flex min-h-11 items-center text-sm text-[var(--brand-dark)]">{t('billing.back')}</Link>
+      <Link href="/invoices" className="inline-flex min-h-11 items-center text-sm text-brand-dark">{t('billing.back')}</Link>
     </div>
   );
 }

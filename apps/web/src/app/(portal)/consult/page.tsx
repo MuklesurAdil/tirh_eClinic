@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dateInIst, formatDateTime, formatTime, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { cardClass, panelClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Waiting = {
   id: string;
@@ -52,7 +54,7 @@ export default function ConsultWaitingPage() {
         setClinics(list);
         setClinicId((current) => current || list[0]?.id || '');
       })
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [user?.role]);
 
   const load = useCallback(async () => {
@@ -77,7 +79,7 @@ export default function ConsultWaitingPage() {
           .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
       );
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [clinicId, clinics]);
 
@@ -110,7 +112,7 @@ export default function ConsultWaitingPage() {
       await api(`/consultations/${id}/admit`, { method: 'POST' });
       window.location.href = `/consult/${id}`;
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       setBusy(false);
     }
   }
@@ -134,7 +136,7 @@ export default function ConsultWaitingPage() {
       });
       window.location.href = `/visits/${visit.id}`;
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       setBusy(false);
     }
   }
@@ -144,23 +146,23 @@ export default function ConsultWaitingPage() {
       <PageTitle title={t('consult.title')} intro={t('consult.intro')} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
 
-      <section className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--paper)] shadow-[var(--shadow)]">
-        <div className="border-b border-[var(--line)] bg-[linear-gradient(135deg,var(--brand-soft),transparent_55%)] px-4 py-4 sm:px-5">
+      <section className={panelClass}>
+        <div className="border-b border-line bg-gradient-to-br from-brand-soft to-transparent px-4 py-4 sm:px-5">
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--paper)] text-[var(--brand)] shadow-sm ring-1 ring-[var(--line)]">
+            <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-paper text-brand shadow-sm ring-1 ring-line">
               <Building2 className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-[var(--ink)]">{t('consult.clinic')}</p>
-              <p className="truncate text-sm text-[var(--muted)]">
+              <p className="text-sm font-medium text-ink">{t('consult.clinic')}</p>
+              <p className="truncate text-sm text-muted">
                 {selectedClinic ? selectedClinic.name : t('consult.allClinics')}
               </p>
             </div>
             <div className="hidden items-center gap-2 sm:flex">
-              <span className="inline-flex min-h-8 items-center rounded-full bg-[var(--paper)] px-3 text-xs font-medium text-[var(--brand-dark)] ring-1 ring-[var(--line)]">
+              <span className="inline-flex min-h-8 items-center rounded-full bg-paper px-3 text-xs font-medium text-brand-dark ring-1 ring-line">
                 {t('consult.clinicCount', { count: clinicToday.length })}
               </span>
-              <span className="inline-flex min-h-8 items-center rounded-full bg-[var(--paper)] px-3 text-xs font-medium text-[var(--brand-dark)] ring-1 ring-[var(--line)]">
+              <span className="inline-flex min-h-8 items-center rounded-full bg-paper px-3 text-xs font-medium text-brand-dark ring-1 ring-line">
                 {t('consult.waitingCount', { count: waiting.length })}
               </span>
             </div>
@@ -172,7 +174,7 @@ export default function ConsultWaitingPage() {
             id={clinicListId}
             role="radiogroup"
             aria-label={t('consult.clinic')}
-            className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex max-w-full flex-wrap gap-2"
           >
             <ClinicChip
               selected={!clinicId}
@@ -191,25 +193,25 @@ export default function ConsultWaitingPage() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 shadow-[var(--shadow)] sm:p-5">
+      <section className={cn(cardClass, 'space-y-3 p-4 sm:p-5')}>
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand">
               <Stethoscope className="h-4 w-4" aria-hidden />
             </span>
             <h2 className="text-lg font-semibold">{t('consult.clinicToday')}</h2>
           </div>
-          <span className="text-sm text-[var(--muted)]">{t('consult.clinicCount', { count: clinicToday.length })}</span>
+          <span className="text-sm text-muted">{t('consult.clinicCount', { count: clinicToday.length })}</span>
         </header>
         {clinicToday.length === 0 ? (
-          <p className="rounded-xl bg-[var(--bg)] px-4 py-6 text-sm text-[var(--muted)]">{t('consult.clinicEmpty')}</p>
+          <p className="rounded-xl bg-canvas px-4 py-6 text-sm text-muted">{t('consult.clinicEmpty')}</p>
         ) : (
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
             {clinicToday.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 bg-[var(--paper)] px-4 py-3.5">
+              <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 bg-paper px-4 py-3.5">
                 <div className="min-w-0">
                   <p className="font-medium">{row.record?.name ?? row.patient.name}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                     <span className="inline-flex items-center gap-1">
                       <Clock3 className="h-3.5 w-3.5" aria-hidden />
                       {formatTime(row.startsAt)}
@@ -235,25 +237,25 @@ export default function ConsultWaitingPage() {
         )}
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-4 shadow-[var(--shadow)] sm:p-5">
+      <section className={cn(cardClass, 'space-y-3 p-4 sm:p-5')}>
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--info-soft)] text-[var(--info)]">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-info-soft text-info">
               <Video className="h-4 w-4" aria-hidden />
             </span>
             <h2 className="text-lg font-semibold">{t('consult.waiting')}</h2>
           </div>
-          <span className="text-sm text-[var(--muted)]">{t('consult.waitingCount', { count: waiting.length })}</span>
+          <span className="text-sm text-muted">{t('consult.waitingCount', { count: waiting.length })}</span>
         </header>
         {waiting.length === 0 ? (
-          <p className="rounded-xl bg-[var(--bg)] px-4 py-6 text-sm text-[var(--muted)]">{t('consult.empty')}</p>
+          <p className="rounded-xl bg-canvas px-4 py-6 text-sm text-muted">{t('consult.empty')}</p>
         ) : (
-          <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
             {waiting.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 bg-[var(--paper)] px-4 py-3.5">
+              <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 bg-paper px-4 py-3.5">
                 <div className="min-w-0">
                   <p className="font-medium">{row.recordName ?? row.patientName}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                     <span className="inline-flex items-center gap-1">
                       <Clock3 className="h-3.5 w-3.5" aria-hidden />
                       {formatDateTime(row.appointmentStartsAt)}
@@ -294,12 +296,13 @@ function ClinicChip({
       variant={selected ? 'primary' : 'outline'}
       size="sm"
       onClick={onSelect}
+      title={label}
       className={cn(
-        'shrink-0 rounded-full px-4 motion-safe:hover:translate-y-0',
+        'h-auto max-w-full whitespace-normal rounded-full px-4 py-2 text-left leading-snug motion-safe:hover:translate-y-0',
         selected && 'shadow-sm',
       )}
     >
-      {label}
+      <span className="line-clamp-2 break-words">{label}</span>
     </Button>
   );
 }

@@ -8,6 +8,7 @@ import { SelectField, TextArea, TextField } from '@/components/ui/fields';
 import { ConfirmDialog } from '@/components/ui/kit';
 import { t } from '@/lib/i18n';
 import type { FormAnswers, FormDefinition, FormField, FormFieldType, FormSection } from '@/lib/records';
+import { cardClass } from '@/components/ui/surface';
 
 const FIELD_TYPES: FormFieldType[] = ['text', 'textarea', 'number', 'date', 'boolean', 'select', 'multiselect'];
 
@@ -111,7 +112,7 @@ function SectionEditor({
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+    <section className={cardClass}>
       <div className="grid gap-3 md:grid-cols-2">
         <TextField label={t('forms.sectionTitle')} value={section.title} disabled={disabled} maxLength={120} onChange={(event) => onChange({ ...section, title: event.target.value })} />
         <TextField label={t('forms.sectionDescription')} value={section.description ?? ''} disabled={disabled} maxLength={300} onChange={(event) => onChange({ ...section, description: event.target.value || undefined })} />
@@ -195,7 +196,7 @@ function FieldEditor({
   const numberOrUndefined = (raw: string) => (raw === '' ? undefined : Number(raw));
 
   return (
-    <li className="space-y-3 rounded-xl border border-[var(--line)] p-4">
+    <li className="space-y-3 rounded-xl border border-line p-4">
       <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
         <TextField label={t('forms.fieldLabel')} value={field.label} disabled={disabled} maxLength={160} onChange={(event) => onChange({ ...field, label: event.target.value })} />
         <SelectField label={t('forms.fieldType')} value={field.type} disabled={disabled} onChange={(event) => changeType(event.target.value as FormFieldType)}>

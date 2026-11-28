@@ -11,10 +11,11 @@ import { VisitsPanel } from '@/components/records/visits-panel';
 import { VitalsPanel } from '@/components/records/vitals-panel';
 import { Notice, PageTitle } from '@/components/shell';
 import { Tabs } from '@/components/ui/kit';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { canOpenRecords, useClinics, type RecordDetail, type RecordSummary } from '@/lib/records';
 import { useSession } from '@/lib/session';
+import { reportFormError } from '@/lib/toast';
 
 const TABS = ['timeline', 'visits', 'vitals', 'allergies', 'files', 'profile'] as const;
 type Tab = (typeof TABS)[number];
@@ -38,7 +39,7 @@ export default function RecordPage() {
         if (active) setRecord(loaded);
       })
       .catch((caught) => {
-        if (active) setError(errorText(caught));
+        if (active) reportFormError(setError, caught);
       });
     return () => {
       active = false;
@@ -75,7 +76,7 @@ export default function RecordPage() {
 
   return (
     <div className="space-y-6">
-      <Link href="/records" className="text-sm font-medium text-[var(--brand-dark)]">{t('records.back')}</Link>
+      <Link href="/records" className="text-sm font-medium text-brand-dark">{t('records.back')}</Link>
       <PageTitle title={record?.name ?? t('records.title')} intro={summary()} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {readOnly ? <Notice>{t('records.readOnlyNote')}</Notice> : null}

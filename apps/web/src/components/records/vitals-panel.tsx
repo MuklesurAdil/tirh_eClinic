@@ -3,12 +3,13 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { ClinicChoice, Vital } from '@/lib/records';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 const READINGS = ['heightCm', 'weightKg', 'temperatureC', 'pulseBpm', 'systolic', 'diastolic', 'spo2', 'respiratoryRate'] as const;
 type Reading = (typeof READINGS)[number];
 
@@ -39,7 +40,7 @@ export function VitalsPanel({
       const rows = await api<Vital[]>(`/records/${recordId}/vitals`);
       setItems(visitId ? rows.filter((row) => row.visitId === visitId) : rows);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [recordId, visitId]);
 
@@ -68,7 +69,7 @@ export function VitalsPanel({
       await load();
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setFieldErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -107,14 +108,14 @@ export function VitalsPanel({
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('records.vitals.empty')}</p>
+        <p className="text-muted">{t('records.vitals.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {items.map((row) => (
             <li key={row.id} className="space-y-1 px-4 py-3">
               <p className="font-medium">{formatDateTime(row.recordedAt)} · {row.clinicName}</p>
               <p className="text-sm">{summarise(row)}</p>
-              <p className="text-sm text-[var(--muted)]">{t('records.vitals.by', { name: row.recordedByName })}</p>
+              <p className="text-sm text-muted">{t('records.vitals.by', { name: row.recordedByName })}</p>
             </li>
           ))}
         </ul>

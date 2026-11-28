@@ -4,10 +4,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Notice } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { addDays, formatDayMonth, formatTime, hourInIst, startOfWeekMonday, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
+import { reportFormError } from '@/lib/toast';
 
 type Slot = { startsAt: string; endsAt: string; available: boolean };
 
@@ -68,7 +69,7 @@ export function SlotPicker({
       .catch((caught) => {
         if (active) {
           setSlots([]);
-          setError(errorText(caught));
+          reportFormError(setError, caught);
         }
       })
       .finally(() => {
@@ -87,7 +88,7 @@ export function SlotPicker({
     if (group.length === 0) return null;
     return (
       <div className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted)]">{label}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
           {group.map((slot) => (
             <Button
@@ -96,7 +97,7 @@ export function SlotPicker({
               variant={slot.available ? 'secondary' : 'outline'}
               disabled={!slot.available || busy}
               onClick={() => onPick(slot.startsAt)}
-              className={cn(!slot.available && 'text-[var(--muted)] line-through')}
+              className={cn(!slot.available && 'text-muted line-through')}
             >
               {formatTime(slot.startsAt)}
             </Button>
@@ -157,7 +158,7 @@ export function SlotPicker({
               className={cn(
                 'h-auto flex-col gap-0.5 rounded-xl px-1 py-2',
                 disabled && 'border-transparent opacity-45',
-                selected && 'border-[var(--brand)]',
+                selected && 'border-brand',
               )}
             >
               <span className="text-[10px] font-medium uppercase tracking-wide sm:text-xs">
@@ -173,9 +174,9 @@ export function SlotPicker({
       <div className="space-y-4">
         <p className="text-sm font-medium">{t('appointments.slots')}</p>
         {loading ? (
-          <p className="text-[var(--muted)]">{t('common.loading')}</p>
+          <p className="text-muted">{t('common.loading')}</p>
         ) : slots.length === 0 ? (
-          <p className="text-[var(--muted)]">{t('appointments.noSlots')}</p>
+          <p className="text-muted">{t('appointments.noSlots')}</p>
         ) : (
           <>
             {renderGroup(t('appointments.morning'), morning)}

@@ -5,10 +5,14 @@ import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ConsultChat } from '@/components/consult-chat';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
-import { api, errorText } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { cardClass } from '@/components/ui/surface';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { reportFormError } from '@/lib/toast';
 import { startLocalCall } from '@/lib/webrtc';
 
 type VideoJoin = {
@@ -50,7 +54,7 @@ export default function ConsultRoomPage() {
         if (!active) return;
         setConsult(loaded);
       } catch (caught) {
-        if (active) setError(errorText(caught));
+        if (active) reportFormError(setError, caught);
       }
     };
     void tick();
@@ -111,7 +115,7 @@ export default function ConsultRoomPage() {
       const ended = await api<Consultation>(`/consultations/${id}/end`, { method: 'POST' });
       setConsult(ended);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -129,7 +133,7 @@ export default function ConsultRoomPage() {
       {consult?.status === 'WAITING' ? (
         <>
           <Notice>{t('consult.waitingForDoctor')}</Notice>
-          <p className="text-sm text-[var(--muted)]">{t('consult.chatWaiting')}</p>
+          <p className="text-sm text-muted">{t('consult.chatWaiting')}</p>
         </>
       ) : null}
       {consult?.status === 'ENDED' || consult?.status === 'CANCELLED' ? <Notice>{t('consult.ended')}</Notice> : null}
@@ -137,11 +141,11 @@ export default function ConsultRoomPage() {
 
       {canVideo && consult?.status === 'IN_PROGRESS' && consult.video?.driver === 'local' ? (
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-black">
+          <div className="overflow-hidden rounded-2xl border border-line bg-black">
             <video ref={localRef} muted playsInline className="aspect-video w-full object-cover" />
             <p className="bg-white px-3 py-2 text-sm">{t('consult.local')}</p>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-[var(--line)] bg-black">
+          <div className="overflow-hidden rounded-2xl border border-line bg-black">
             <video ref={remoteRef} playsInline className="aspect-video w-full object-cover" />
             <p className="bg-white px-3 py-2 text-sm">{t('consult.remote')}</p>
           </div>
@@ -149,7 +153,7 @@ export default function ConsultRoomPage() {
       ) : null}
 
       {canVideo && consult?.status === 'IN_PROGRESS' && consult.video?.driver === 'mock' ? (
-        <p className="rounded-2xl border border-[var(--line)] bg-white p-5 text-sm text-[var(--muted)]">{t('consult.connected')} (mock)</p>
+        <p className={cn(cardClass, 'text-sm text-muted')}>{t('consult.connected')} (mock)</p>
       ) : null}
 
       {consult && (consult.status === 'IN_PROGRESS' || consult.status === 'ENDED') ? (
@@ -165,12 +169,14 @@ export default function ConsultRoomPage() {
           <PrimaryButton onClick={end}>{t('consult.end')}</PrimaryButton>
         ) : null}
         {consult?.visitId && user.role === 'DOCTOR' ? (
-          <Link href={`/visits/${consult.visitId}`} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--brand)] px-4 font-medium text-[var(--brand-dark)]">
-            {t('consult.openVisit')}
-          </Link>
+          <Button type="button" variant="outline" asChild>
+            <Link href={`/visits/${consult.visitId}`}>{t('consult.openVisit')}</Link>
+          </Button>
         ) : null}
         {user.role === 'DOCTOR' ? (
-          <Link href="/consult" className="inline-flex min-h-11 items-center rounded-lg border border-[var(--line)] px-4 text-sm">{t('consult.waiting')}</Link>
+          <Button type="button" variant="outline" asChild>
+            <Link href="/consult">{t('consult.waiting')}</Link>
+          </Button>
         ) : null}
       </div>
     </div>

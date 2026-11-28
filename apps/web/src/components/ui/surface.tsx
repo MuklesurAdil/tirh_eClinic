@@ -4,8 +4,19 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 
+/** Single surface token — prefer Card / cardClass over ad-hoc border+bg classes. */
+export const cardClass = 'surface-card space-y-4 p-5';
+/** Flush panel (hero strips, media frames) — same border/shadow, no default padding. */
+export const panelClass = 'surface-card overflow-hidden';
+export const listClass = 'surface-card divide-y divide-line overflow-hidden';
+
 export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <section className={cn('space-y-4 rounded-control border border-line bg-paper p-5 shadow-card', className)}>{children}</section>;
+  return <section className={cn(cardClass, className)}>{children}</section>;
+}
+
+/** White surface list with dividers (tables of rows, file lists, etc.). */
+export function DividedList({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <ul className={cn(listClass, className)}>{children}</ul>;
 }
 
 export function Badge({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }) {

@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
 import { SelectField, TextArea, TextField } from '@/components/ui/fields';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { addDays, formatDateTime, todayInIst } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import type { ClinicChoice, Visit } from '@/lib/records';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type BookedAppointment = { id: string; startsAt: string; status: string; record?: { id: string } };
 
@@ -41,7 +42,7 @@ export function VisitsPanel({
     try {
       setItems(await api<Visit[]>(`/records/${recordId}/visits`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [recordId]);
 
@@ -81,7 +82,7 @@ export function VisitsPanel({
       await load();
     } catch (caught) {
       if (caught instanceof ApiError && caught.fieldErrors) setFieldErrors(caught.fieldErrors);
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -90,7 +91,7 @@ export function VisitsPanel({
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold">{t('records.visit.title')}</h2>
-      {!canOpen ? <p className="text-sm text-[var(--muted)]">{t('records.visit.patientNote')}</p> : null}
+      {!canOpen ? <p className="text-sm text-muted">{t('records.visit.patientNote')}</p> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
 
@@ -113,18 +114,18 @@ export function VisitsPanel({
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('records.visit.empty')}</p>
+        <p className="text-muted">{t('records.visit.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {items.map((visit) => (
             <li key={visit.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
               <div>
                 <p className="font-medium">{formatDateTime(visit.visitedAt)} · {visit.clinicName}</p>
-                <p className="text-sm text-[var(--muted)]">{t('records.visit.with', { doctor: visit.doctorName })}</p>
+                <p className="text-sm text-muted">{t('records.visit.with', { doctor: visit.doctorName })}</p>
                 {visit.chiefComplaint ? <p className="mt-1 text-sm">{visit.chiefComplaint}</p> : null}
               </div>
               {canOpen ? (
-                <Link href={`/visits/${visit.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--brand)] px-3 text-sm font-medium text-[var(--brand-dark)]">
+                <Link href={`/visits/${visit.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-brand px-3 text-sm font-medium text-brand-dark">
                   {t('records.visit.open')}
                 </Link>
               ) : null}

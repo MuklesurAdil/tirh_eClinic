@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthCard, Notice, PrimaryButton } from '@/components/shell';
 import { PasswordField, TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
+import { messages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
+import { reportFormError, toastSuccess } from '@/lib/toast';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,9 +29,10 @@ export default function LoginPage() {
         body: JSON.stringify({ identifier, password }),
       });
       const me = await establish(result.accessToken);
+      toastSuccess(messages.signedIn);
       router.replace(me.mustChangePassword ? '/first-login' : '/dashboard');
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setPending(false);
     }
@@ -37,18 +40,30 @@ export default function LoginPage() {
 
   return (
     <AuthCard title={t('login.title')}>
-      <form className="space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-5" onSubmit={onSubmit}>
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        <TextField label={t('login.identifier')} autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
-        <PasswordField label={t('common.password')} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+        <TextField
+          label={t('login.identifier')}
+          autoComplete="username"
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          required
+        />
+        <PasswordField
+          label={t('common.password')}
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
         <PrimaryButton type="submit" loading={pending} className="w-full">
           {t('login.submit')}
         </PrimaryButton>
       </form>
       <div className="mt-4 flex flex-col gap-2 text-sm">
-        <Link className="min-h-11 text-[var(--brand)]" href="/login/otp">{t('login.otp')}</Link>
-        <Link className="min-h-11 text-[var(--brand)]" href="/forgot-password">{t('login.forgot')}</Link>
-        <Link className="min-h-11 text-[var(--brand)]" href="/register">{t('login.register')}</Link>
+        <Link className="inline-flex min-h-11 items-center text-brand" href="/login/otp">{t('login.otp')}</Link>
+        <Link className="inline-flex min-h-11 items-center text-brand" href="/forgot-password">{t('login.forgot')}</Link>
+        <Link className="inline-flex min-h-11 items-center text-brand" href="/register">{t('login.register')}</Link>
       </div>
     </AuthCard>
   );

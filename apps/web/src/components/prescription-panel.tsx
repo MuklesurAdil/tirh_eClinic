@@ -6,9 +6,11 @@ import { Notice, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { TextArea, TextField } from '@/components/ui/fields';
 import { ConfirmDialog } from '@/components/ui/kit';
-import { ApiError, api, errorText } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
+import { cardClass as card } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Item = {
   medicineName: string;
@@ -41,7 +43,6 @@ type Hit = {
 };
 
 const blankItem = (): Item => ({ medicineName: '', potency: '', dosage: '', frequency: '', duration: '', instructions: '' });
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visitId: string; canWrite: boolean; hasRegistration: boolean }) {
   const [list, setList] = useState<Prescription[]>([]);
@@ -58,7 +59,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
     try {
       setList(await api<Prescription[]>(`/visits/${visitId}/prescriptions`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [visitId]);
 
@@ -129,7 +130,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
       setMessage(issue ? t('rx.issued') : t('rx.draftSaved'));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       if (caught instanceof ApiError && caught.code === 'REGISTRATION_REQUIRED') setError(t('rx.regRequired'));
     } finally {
       setBusy(false);
@@ -142,7 +143,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
       const signed = await api<{ url: string }>(`/prescriptions/${id}/download`);
       window.location.assign(signed.url);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -154,7 +155,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
       setMessage(t('rx.smsSent'));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -174,7 +175,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
       });
       setMessage(t('rx.saveFavourite'));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -234,14 +235,14 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
         </form>
       ) : null}
 
-      {list.length === 0 ? <p className="text-[var(--muted)]">{t('rx.empty')}</p> : null}
+      {list.length === 0 ? <p className="text-muted">{t('rx.empty')}</p> : null}
       <ul className="space-y-3">
         {list.map((rx) => (
           <li key={rx.id} className={card}>
             <p className="font-medium">
               {rx.status === 'ISSUED' ? t('rx.issuedOn', { date: formatDateTime(rx.issuedAt ?? '') }) : 'Draft'} · {t('rx.doctor', { name: rx.doctorName })}
             </p>
-            {rx.doctorRegistrationNumber ? <p className="text-sm text-[var(--muted)]">{t('rx.regNo', { number: rx.doctorRegistrationNumber })}</p> : null}
+            {rx.doctorRegistrationNumber ? <p className="text-sm text-muted">{t('rx.regNo', { number: rx.doctorRegistrationNumber })}</p> : null}
             <ul className="list-disc pl-5 text-sm">
               {rx.items.map((item, index) => (
                 <li key={item.id ?? index}>
@@ -261,7 +262,7 @@ export function PrescriptionPanel({ visitId, canWrite, hasRegistration }: { visi
                   {t('rx.sms')}
                 </Button>
               ) : null}
-              <Link href={`/prescriptions/${rx.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--line)] px-3 text-sm">
+              <Link href={`/prescriptions/${rx.id}`} className="inline-flex min-h-11 items-center rounded-lg border border-line px-3 text-sm">
                 {t('rx.open')}
               </Link>
             </div>

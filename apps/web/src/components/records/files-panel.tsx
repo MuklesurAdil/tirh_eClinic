@@ -3,9 +3,11 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
-import { SelectField, TextField } from '@/components/ui/fields';
+import { FileUpload } from '@/components/ui/controls';
+import { SelectField } from '@/components/ui/fields';
 import { ConfirmDialog } from '@/components/ui/kit';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
+import { reportFormError, toastSuccess } from '@/lib/toast';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import {
@@ -18,8 +20,8 @@ import {
   type ClinicChoice,
 } from '@/lib/records';
 import type { RoleName } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
 
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 type Upload = { url: string; method: 'PUT'; headers: Record<string, string> };
 
@@ -60,7 +62,7 @@ export function FilesPanel({
       const rows = await api<Attachment[]>(`/records/${recordId}/attachments`);
       setItems(visitId ? rows.filter((row) => row.visitId === visitId) : rows);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [recordId, visitId]);
 
@@ -77,8 +79,8 @@ export function FilesPanel({
     if (!file) return;
     setError('');
     setMessage('');
-    if (file.size > MAX_UPLOAD_BYTES) return setError(t('records.files.tooBig'));
-    if (!(ALLOWED_UPLOAD_TYPES as readonly string[]).includes(file.type)) return setError(t('records.files.badType'));
+    if (file.size > MAX_UPLOAD_BYTES) return reportFormError(setError, t('records.files.tooBig'));
+    if (!(ALLOWED_UPLOAD_TYPES as readonly string[]).includes(file.type)) return reportFormError(setError, t('records.files.badType'));
 
     setBusy(true);
     try {
@@ -100,9 +102,10 @@ export function FilesPanel({
       setFile(null);
       setFileKey((current) => current + 1);
       setMessage(t('records.files.uploaded'));
+      toastSuccess(t('records.files.uploaded'));
       await load();
     } catch (caught) {
-      setError(caught instanceof Error && !('code' in caught) ? t('records.files.sendFailed') : errorText(caught));
+      reportFormError(setError, caught instanceof Error && !('code' in caught) ? t('records.files.sendFailed') : caught);
     } finally {
       setBusy(false);
     }
@@ -115,7 +118,7 @@ export function FilesPanel({
       // The link forces a save, so the page stays where it is.
       window.location.assign(signed.url);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -127,7 +130,7 @@ export function FilesPanel({
       setMessage(t('records.files.deleted'));
       await load();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -140,7 +143,7 @@ export function FilesPanel({
       {canUpload ? (
         <form className={card} onSubmit={send}>
           <h3 className="font-medium">{t('records.files.upload')}</h3>
-          {isPatient ? <p className="text-sm text-[var(--muted)]">{t('records.files.patientHint')}</p> : null}
+          {isPatient ? <p className="text-sm text-muted">{t('records.files.patientHint')}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             {!fixedClinicId ? (
               <SelectField label={t('records.clinic')} value={clinicId} onChange={(event) => setClinicId(event.target.value)} required>
@@ -151,13 +154,12 @@ export function FilesPanel({
               {kinds.map((item) => <option key={item} value={item}>{t(`records.files.kinds.${item}`)}</option>)}
             </SelectField>
           </div>
-          <TextField
+          <FileUpload
             key={fileKey}
             label={t('records.files.choose')}
-            type="file"
             accept={ALLOWED_UPLOAD_TYPES.join(',')}
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            required
+            maxBytes={MAX_UPLOAD_BYTES}
+            onFile={(next) => setFile(next)}
           />
           <PrimaryButton type="submit" disabled={busy || !file || !(fixedClinicId ?? clinicId)}>
             {busy ? t('records.files.uploading') : t('records.files.send')}
@@ -166,17 +168,17 @@ export function FilesPanel({
       ) : null}
 
       {items.length === 0 ? (
-        <p className="text-[var(--muted)]">{t('records.files.empty')}</p>
+        <p className="text-muted">{t('records.files.empty')}</p>
       ) : (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {items.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
                 <p className="truncate font-medium">{row.fileName}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {t(`records.files.kinds.${row.kind}`)} · {fileSize(row.sizeBytes)} · {row.clinicName} · {formatDateTime(row.createdAt)}
                 </p>
-                <p className="text-sm text-[var(--muted)]">{t('records.files.by', { name: row.uploadedByName, role: t(`roles.${row.uploadedByRole}`) })}</p>
+                <p className="text-sm text-muted">{t('records.files.by', { name: row.uploadedByName, role: t(`roles.${row.uploadedByRole}`) })}</p>
               </div>
               <div className="flex gap-2">
                 <Button type="button" variant="secondary" onClick={() => download(row.id)}>

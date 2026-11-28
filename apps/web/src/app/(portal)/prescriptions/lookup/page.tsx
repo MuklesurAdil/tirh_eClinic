@@ -5,10 +5,13 @@ import Link from 'next/link';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/datetime';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { listClass, cardClass } from '@/components/ui/surface';
+import { cn } from '@/lib/cn';
+import { reportFormError } from '@/lib/toast';
 
 type LookupRow = {
   id: string;
@@ -42,7 +45,7 @@ export default function PrescriptionLookupPage() {
     try {
       setRows(await api<LookupRow[]>('/prescriptions/lookup', { method: 'POST', body: JSON.stringify({ mobile }) }));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
       setRows([]);
     }
   }
@@ -52,7 +55,7 @@ export default function PrescriptionLookupPage() {
       const result = await api<{ url: string; fileName: string }>(`/prescriptions/${id}/download`);
       window.open(result.url, '_blank', 'noopener,noreferrer');
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -60,31 +63,28 @@ export default function PrescriptionLookupPage() {
     <div className="space-y-6">
       <PageTitle title={t('rx.lookupTitle')} intro={t('rx.lookupIntro')} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      <form className="flex max-w-xl flex-col gap-4 rounded-2xl border border-[var(--line)] bg-white p-5 sm:flex-row sm:items-end" onSubmit={onSubmit}>
+      <form className={cn(cardClass, 'flex max-w-xl flex-col gap-4 sm:flex-row sm:items-end')} onSubmit={onSubmit}>
         <div className="flex-1">
           <TextField label={t('rx.lookupMobile')} value={mobile} onChange={(event) => setMobile(event.target.value)} required />
         </div>
         <PrimaryButton type="submit">{t('rx.lookupButton')}</PrimaryButton>
       </form>
-      {searched && rows.length === 0 ? <p className="text-[var(--muted)]">{t('rx.lookupEmpty')}</p> : null}
+      {searched && rows.length === 0 ? <p className="text-muted">{t('rx.lookupEmpty')}</p> : null}
       {rows.length > 0 ? (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {rows.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
               <div>
                 <p className="font-medium">{row.patientName}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {row.clinicName} · {t('rx.doctor', { name: row.doctorName })}
                   {row.issuedAt ? ` · ${formatDateTime(row.issuedAt)}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link
-                  href={`/prescriptions/${row.id}`}
-                  className="flex min-h-11 items-center rounded-lg border border-[var(--brand)] px-4 text-sm font-medium text-[var(--brand-dark)]"
-                >
-                  {t('rx.open')}
-                </Link>
+                <Button type="button" variant="outline" asChild>
+                  <Link href={`/prescriptions/${row.id}`}>{t('rx.open')}</Link>
+                </Button>
                 {row.hasPdf ? (
                   <Button type="button" variant="secondary" onClick={() => download(row.id)}>
                     {t('rx.download')}

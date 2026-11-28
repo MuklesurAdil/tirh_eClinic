@@ -21,26 +21,17 @@ import {
 } from 'lucide-react';
 import { AuthBackdrop } from '@/components/auth-backdrop';
 import { Button } from '@/components/ui/button';
-import { controlClass } from '@/components/ui/fields';
+import { PageShell, toneForRole } from '@/components/ui/page-shell';
 import { FadeIn, Notice, PageHeader } from '@/components/ui/surface';
 import { messages } from '@/lib/messages';
 import { t } from '@/lib/i18n';
 import { canOpenRecords } from '@/lib/records';
 import { useSession, type SessionUser } from '@/lib/session';
 
-export { controlClass, Notice };
+/** Thin aliases — prefer importing directly from `components/ui`. */
+export { Notice };
 export function PageTitle({ title, intro }: { title: string; intro?: string }) {
   return <PageHeader title={title} intro={intro} />;
-}
-
-export function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
-  return (
-    <label className="block text-sm font-medium text-ink">
-      {label}
-      <div className="mt-1 font-normal">{children}</div>
-      {error ? <span role="alert" data-field-error className="mt-1 block text-xs font-normal text-danger">{error}</span> : null}
-    </label>
-  );
 }
 
 export function PrimaryButton({
@@ -143,81 +134,85 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const links = linksFor(user);
   const patientBar = user.role === 'PATIENT' ? links.filter((link) => ['/dashboard', '/appointments', '/records', '/invoices', '/account'].includes(link.href)).slice(0, 5) : [];
 
+  const tone = toneForRole(user.role, user.isClinicManager);
+
   return (
-    <div className={`min-h-screen md:grid ${open ? 'md:grid-cols-[240px_1fr]' : 'md:grid-cols-[76px_1fr]'}`}>
-      <aside className="glass-bar border-b border-line md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between px-4 py-5">
-          {open ? (
-            <div>
-              <p className="text-lg font-semibold text-brand-dark">{t('appName')}</p>
-              <p className="text-xs text-muted">{t('tagline')}</p>
-            </div>
-          ) : <Stethoscope className="h-5 w-5 text-brand" />}
-          <Button type="button" variant="ghost" className="hidden w-11 px-0 md:inline-flex" aria-label={open ? 'Collapse menu' : 'Expand menu'} onClick={() => setOpen((value) => !value)}>
-            <Menu className="h-5 w-5" />
-          </Button>
-        </div>
-        <nav className="flex gap-2 overflow-x-auto px-3 pb-4 md:flex-col" aria-label="Primary">
-          {links.map((link) => {
-            const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
-            const Icon = ICONS[link.href] ?? Home;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={active ? 'page' : undefined}
-                className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium ${active ? 'bg-brand text-white' : 'text-ink hover:bg-canvas'}`}
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                {open ? link.label : <span className="md:sr-only">{link.label}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-      </aside>
-      <div className="pb-20 md:pb-0">
-        {offline ? <p role="status" className="bg-warning-soft px-4 py-2 text-sm text-warning">{messages.offline}</p> : null}
-        <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-8">
-          <p className="text-sm text-muted">
-            {user.name} · {user.isClinicManager ? t('roles.CLINIC_MANAGER') : t(`roles.${user.role}`)}
-            {user.role === 'DOCTOR' && (user.clinics?.length ?? 0) > 1 ? ` · ${user.clinics!.map((clinic) => clinic.name).join(', ')}` : ''}
-          </p>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button
-              type="button"
-              variant="outline"
-              leftIcon={LogOut}
-              onClick={async () => {
-                await signOut();
-                router.replace('/login');
-              }}
-            >
-              {t('common.signOut')}
+    <PageShell tone={tone}>
+      <div className={`min-h-screen min-w-0 md:grid ${open ? 'md:grid-cols-[240px_minmax(0,1fr)]' : 'md:grid-cols-[76px_minmax(0,1fr)]'}`}>
+        <aside className="glass-bar border-b border-line md:border-b-0 md:border-r">
+          <div className="flex items-center justify-between px-4 py-5">
+            {open ? (
+              <div>
+                <p className="text-lg font-semibold text-brand-dark">{t('appName')}</p>
+                <p className="text-xs text-muted">{t('tagline')}</p>
+              </div>
+            ) : <Stethoscope className="h-5 w-5 text-brand" />}
+            <Button type="button" variant="ghost" className="hidden w-11 px-0 md:inline-flex" aria-label={open ? 'Collapse menu' : 'Expand menu'} onClick={() => setOpen((value) => !value)}>
+              <Menu className="h-5 w-5" />
             </Button>
           </div>
-        </header>
-        <FadeIn>
-          <main id="main" tabIndex={-1} className="relative px-4 py-6 md:px-8 md:py-8">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_top_right,var(--brand-soft),transparent_62%)]" aria-hidden />
-            <div className="relative">{children}</div>
-          </main>
-        </FadeIn>
-        {patientBar.length > 0 ? (
-          <nav className="glass-bar fixed inset-x-0 bottom-0 z-20 flex border-t border-line md:hidden" aria-label="Patient">
-            {patientBar.map((link) => {
+          <nav className="flex gap-2 overflow-x-auto px-3 pb-4 md:flex-col" aria-label="Primary">
+            {links.map((link) => {
+              const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
               const Icon = ICONS[link.href] ?? Home;
-              const active = pathname === link.href;
               return (
-                <Link key={link.href} href={link.href} className={`flex min-h-11 flex-1 flex-col items-center justify-center text-[11px] ${active ? 'text-brand-dark' : 'text-muted'}`}>
-                  <Icon className="h-5 w-5" aria-hidden />
-                  {link.label}
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium ${active ? 'bg-brand text-white' : 'text-ink hover:bg-canvas'}`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                  {open ? link.label : <span className="md:sr-only">{link.label}</span>}
                 </Link>
               );
             })}
           </nav>
-        ) : null}
+        </aside>
+        <div className="pb-20 md:pb-0">
+          {offline ? <p role="status" className="bg-warning-soft px-4 py-2 text-sm text-warning">{messages.offline}</p> : null}
+          <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-8">
+            <p className="text-sm text-muted">
+              {user.name} · {user.isClinicManager ? t('roles.CLINIC_MANAGER') : t(`roles.${user.role}`)}
+              {user.role === 'DOCTOR' && (user.clinics?.length ?? 0) > 1 ? ` · ${user.clinics!.map((clinic) => clinic.name).join(', ')}` : ''}
+            </p>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <Button
+                type="button"
+                variant="outline"
+                leftIcon={LogOut}
+                onClick={async () => {
+                  await signOut();
+                  router.replace('/login');
+                }}
+              >
+                {t('common.signOut')}
+              </Button>
+            </div>
+          </header>
+          <FadeIn>
+            <main id="main" tabIndex={-1} className="relative min-w-0 overflow-x-hidden px-4 py-6 md:px-8 md:py-8">
+              <div className="page-shell__header-strip" aria-hidden />
+              <div className="relative min-w-0 max-w-full">{children}</div>
+            </main>
+          </FadeIn>
+          {patientBar.length > 0 ? (
+            <nav className="glass-bar fixed inset-x-0 bottom-0 z-20 flex border-t border-line md:hidden" aria-label="Patient">
+              {patientBar.map((link) => {
+                const Icon = ICONS[link.href] ?? Home;
+                const active = pathname === link.href;
+                return (
+                  <Link key={link.href} href={link.href} className={`flex min-h-11 flex-1 flex-col items-center justify-center text-[11px] ${active ? 'text-brand-dark' : 'text-muted'}`}>
+                    <Icon className="h-5 w-5" aria-hidden />
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </PageShell>
   );
 }

@@ -5,9 +5,13 @@ import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/controls';
 import { PasswordField, SelectField, TextArea, TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
+import { messages } from '@/lib/messages';
 import { useSession } from '@/lib/session';
+import { reportFormError, toastSuccess } from '@/lib/toast';
+import { cn } from '@/lib/cn';
+import { cardClass } from '@/components/ui/surface';
 
 type RxTemplate = {
   id: string;
@@ -43,13 +47,13 @@ export default function AccountPage() {
     if (user?.role !== 'DOCTOR') return;
     api<RxTemplate[]>('/prescription-templates')
       .then(setTemplates)
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [user?.role]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (newPassword !== confirm) {
-      setError(t('account.mismatch'));
+      reportFormError(setError, messages.fields.passwordMismatch);
       return;
     }
     setError('');
@@ -63,8 +67,9 @@ export default function AccountPage() {
       setNewPassword('');
       setConfirm('');
       setSaved(true);
+      toastSuccess(messages.passwordChanged);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -79,8 +84,9 @@ export default function AccountPage() {
       });
       setUser(updated);
       setRegSaved(true);
+      toastSuccess(messages.saved);
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }
 
@@ -89,9 +95,9 @@ export default function AccountPage() {
   return (
     <div className="space-y-6">
       <PageTitle title={t('account.title')} />
-      <section className="rounded-2xl border border-[var(--line)] bg-white p-5 text-sm">
+      <section className={cn(cardClass, 'text-sm')}>
         <p className="font-medium">{user.name}</p>
-        <p className="mt-1 text-[var(--muted)]">
+        <p className="mt-1 text-muted">
           {user.isClinicManager ? t('roles.CLINIC_MANAGER') : t(`roles.${user.role}`)}
         </p>
         {user.email ? <p className="mt-2">{user.email}</p> : null}
@@ -103,9 +109,9 @@ export default function AccountPage() {
       </section>
 
       {user.role === 'DOCTOR' ? (
-        <form className="max-w-md space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5" onSubmit={saveRegistration}>
+        <form className={cn(cardClass, 'max-w-md')} onSubmit={saveRegistration}>
           <h2 className="text-lg font-semibold">{t('account.registrationTitle')}</h2>
-          <p className="text-sm text-[var(--muted)]">{t('account.registrationHint')}</p>
+          <p className="text-sm text-muted">{t('account.registrationHint')}</p>
           {regSaved ? <Notice>{t('account.registrationSaved')}</Notice> : null}
           <TextField label={t('account.registrationNumber')} value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} maxLength={60} />
           <PrimaryButton type="submit">{t('common.save')}</PrimaryButton>
@@ -113,9 +119,9 @@ export default function AccountPage() {
       ) : null}
 
       {user.role === 'DOCTOR' ? (
-        <section className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+        <section className={cardClass}>
           <h2 className="text-lg font-semibold">{t('account.templatesTitle')}</h2>
-          <p className="text-sm text-[var(--muted)]">{t('account.templatesHint')}</p>
+          <p className="text-sm text-muted">{t('account.templatesHint')}</p>
           {templateNotice ? <Notice>{templateNotice}</Notice> : null}
           <form
             className="grid max-w-xl gap-4 md:grid-cols-2"
@@ -139,9 +145,10 @@ export default function AccountPage() {
                 setTemplateFooter('');
                 setTemplateDefault(false);
                 setTemplateNotice(t('account.templateSaved'));
+                toastSuccess(messages.saved);
                 setTemplates(await api<RxTemplate[]>('/prescription-templates'));
               } catch (caught) {
-                setError(errorText(caught));
+                reportFormError(setError, caught);
               }
             }}
           >
@@ -171,9 +178,9 @@ export default function AccountPage() {
             </div>
           </form>
           {templates.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">{t('account.templatesEmpty')}</p>
+            <p className="text-sm text-muted">{t('account.templatesEmpty')}</p>
           ) : (
-            <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+            <ul className="divide-y divide-line rounded-xl border border-line">
               {templates.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                   <div>
@@ -181,7 +188,7 @@ export default function AccountPage() {
                       {item.name}
                       {item.isDefault ? ` · ${t('account.defaultBadge')}` : ''}
                     </p>
-                    <p className="text-[var(--muted)]">{t(`account.format.${item.format}`)}</p>
+                    <p className="text-muted">{t(`account.format.${item.format}`)}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {!item.isDefault ? (
@@ -217,12 +224,12 @@ export default function AccountPage() {
         </section>
       ) : null}
 
-      <form className="max-w-md space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5" onSubmit={onSubmit}>
+      <form className={cn(cardClass, 'max-w-md space-y-5')} onSubmit={onSubmit}>
         <h2 className="text-lg font-semibold">{t('account.changePassword')}</h2>
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {saved ? <Notice>{t('account.saved')}</Notice> : null}
+        {saved ? <Notice tone="success">{t('account.saved')}</Notice> : null}
         <PasswordField label={t('account.current')} autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required />
-        <PasswordField label={t('account.newPassword')} autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required />
+        <PasswordField label={t('account.newPassword')} autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} showStrength required />
         <PasswordField label={t('account.confirm')} autoComplete="new-password" minLength={8} value={confirm} onChange={(event) => setConfirm(event.target.value)} required />
         <PrimaryButton type="submit">{t('common.save')}</PrimaryButton>
       </form>

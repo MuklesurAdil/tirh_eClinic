@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/ui/controls';
 import { SelectField, TextArea, TextField } from '@/components/ui/fields';
 import { t } from '@/lib/i18n';
 import type { FormAnswers, FormDefinition, FormField } from '@/lib/records';
+import { cardClass } from '@/components/ui/surface';
 
 type Value = FormAnswers[string] | undefined;
 
@@ -31,9 +32,9 @@ export function FormRenderer({
   return (
     <div className="space-y-6">
       {schema.sections.map((section) => (
-        <fieldset key={section.id} className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+        <fieldset key={section.id} className={cardClass}>
           <legend className="px-1 text-base font-semibold">{section.title}</legend>
-          {section.description ? <p className="text-sm text-[var(--muted)]">{section.description}</p> : null}
+          {section.description ? <p className="text-sm text-muted">{section.description}</p> : null}
           {section.fields.map((field) => (
             <FieldInput key={field.id} field={field} value={answers[field.id]} error={errors[field.id]} disabled={disabled} onChange={(value) => set(field.id, value)} />
           ))}

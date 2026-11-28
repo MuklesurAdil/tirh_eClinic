@@ -27,7 +27,7 @@ export function WindowEditor({
       {rows.map((row, index) => (
         <div
           key={index}
-          className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--line)] p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_auto] md:items-end"
+          className="grid grid-cols-2 gap-2 rounded-lg border border-line p-3 md:grid-cols-[1.4fr_1fr_1fr_1fr_auto] md:items-end"
         >
           <SelectField label={t('clinics.day')} value={String(row.weekday)} disabled={disabled} onChange={(event) => update(index, { weekday: Number(event.target.value) })}>
             {[1, 2, 3, 4, 5, 6, 0].map((day) => (

@@ -4,9 +4,11 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Notice, PageTitle, PrimaryButton } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/fields';
-import { api, errorText } from '@/lib/api';
+import { api } from '@/lib/api';
 import { t } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
+import { cardClass as card, listClass } from '@/components/ui/surface';
+import { reportFormError } from '@/lib/toast';
 
 type Token = {
   id: string;
@@ -25,7 +27,6 @@ type Snapshot = {
 type ClinicChoice = { id: string; name: string };
 
 const POLL_MS = 5000;
-const card = 'space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5';
 
 export default function QueuePage() {
   const { user } = useSession();
@@ -48,7 +49,7 @@ export default function QueuePage() {
         setClinics(list);
         setClinicId((current) => current || list[0]?.id || '');
       })
-      .catch((caught) => setError(errorText(caught)));
+      .catch((caught) => reportFormError(setError, caught));
   }, [allowed]);
 
   const refresh = useCallback(async () => {
@@ -56,7 +57,7 @@ export default function QueuePage() {
     try {
       setSnapshot(await api<Snapshot>(`/queue/clinics/${clinicId}`));
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     }
   }, [clinicId]);
 
@@ -85,7 +86,7 @@ export default function QueuePage() {
       if (done) setMessage(done(result));
       await refresh();
     } catch (caught) {
-      setError(errorText(caught));
+      reportFormError(setError, caught);
     } finally {
       setBusy(false);
     }
@@ -124,10 +125,10 @@ export default function QueuePage() {
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className={card} aria-live="polite">
-          <p className="text-sm font-medium text-[var(--muted)]">{t('queue.nowServing')}</p>
+          <p className="text-sm font-medium text-muted">{t('queue.nowServing')}</p>
           {snapshot?.nowServing ? (
             <>
-              <p className="text-5xl font-semibold text-[var(--brand-dark)]">{snapshot.nowServing.number}</p>
+              <p className="text-5xl font-semibold text-brand-dark">{snapshot.nowServing.number}</p>
               <p className="text-lg">{snapshot.nowServing.name}</p>
               {canOperate ? (
                 <div className="flex flex-wrap gap-2">
@@ -139,20 +140,20 @@ export default function QueuePage() {
               ) : null}
             </>
           ) : (
-            <p className="text-2xl text-[var(--muted)]">{t('queue.nobody')}</p>
+            <p className="text-2xl text-muted">{t('queue.nobody')}</p>
           )}
         </div>
         <div className={card}>
-          <p className="text-sm font-medium text-[var(--muted)]">{t('queue.next')}</p>
+          <p className="text-sm font-medium text-muted">{t('queue.next')}</p>
           {snapshot?.next ? (
             <>
               <p className="text-5xl font-semibold">{snapshot.next.number}</p>
               <p className="text-lg">{snapshot.next.name}</p>
             </>
           ) : (
-            <p className="text-2xl text-[var(--muted)]">{t('queue.nobody')}</p>
+            <p className="text-2xl text-muted">{t('queue.nobody')}</p>
           )}
-          <p className="text-sm text-[var(--muted)]">{t('queue.waiting', { count: snapshot?.waitingCount ?? 0 })}</p>
+          <p className="text-sm text-muted">{t('queue.waiting', { count: snapshot?.waitingCount ?? 0 })}</p>
           {snapshot?.next ? (
             <p className="text-sm">
               {snapshot.next.estimatedWaitMinutes
@@ -174,14 +175,14 @@ export default function QueuePage() {
         </form>
       ) : null}
 
-      {snapshot && snapshot.tokens.length === 0 ? <p className="text-[var(--muted)]">{t('queue.empty')}</p> : null}
+      {snapshot && snapshot.tokens.length === 0 ? <p className="text-muted">{t('queue.empty')}</p> : null}
       {snapshot && snapshot.tokens.length > 0 ? (
-        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+        <ul className={listClass}>
           {snapshot.tokens.map((token) => (
             <li key={token.id} className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <p className="font-medium">{t('queue.token', { number: token.number })} · {token.name}</p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {t(`queue.status.${token.status}`)}
                   {token.status === 'WAITING' && token.estimatedWaitMinutes != null
                     ? ` · ${token.estimatedWaitMinutes ? t('queue.estimated', { minutes: token.estimatedWaitMinutes }) : t('queue.estimatedNow')}`

@@ -1,5 +1,4 @@
-import { t } from './i18n';
-import { message } from './messages';
+import { message, messages } from './messages';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const ACCESS_KEY = 'eclinic_access';
@@ -19,9 +18,9 @@ export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
     const translated = message(error.code);
     if (error.code && translated !== message(undefined)) return translated;
-    return t('errors.generic');
+    return messages.server;
   }
-  return t('errors.generic');
+  return messages.server;
 }
 
 export function accessToken(): string | null {
@@ -43,7 +42,7 @@ async function parseError(response: Response): Promise<ApiError> {
     code?: string;
     errors?: { fieldErrors?: Record<string, string[]> };
   };
-  return new ApiError(body.message || t('errors.generic'), body.code || 'REQUEST_FAILED', response.status, body.errors?.fieldErrors);
+  return new ApiError(body.message || messages.server, body.code || 'REQUEST_FAILED', response.status, body.errors?.fieldErrors);
 }
 
 let refreshing: Promise<boolean> | null = null;
