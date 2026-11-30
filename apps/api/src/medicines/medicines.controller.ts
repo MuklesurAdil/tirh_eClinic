@@ -19,11 +19,13 @@ import {
   favouriteMedicineSchema,
   listMedicinesQuerySchema,
   medicineSearchQuerySchema,
+  pushMedicinesSchema,
   updateMedicineSchema,
   upsertMedicineSchema,
   type FavouriteMedicineInput,
   type ListMedicinesQuery,
   type MedicineSearchQuery,
+  type PushMedicinesInput,
   type UpdateMedicineInput,
   type UpsertMedicineInput,
 } from '@eclinic/shared';
@@ -118,9 +120,10 @@ export class MedicinesController {
   pushType(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('clinicTypeId') clinicTypeId: string,
+    @Body(new ZodValidationPipe(pushMedicinesSchema)) dto: PushMedicinesInput,
     @Req() req: Request,
   ) {
-    return this.catalog.pushTypeMedicines(actor, clinicTypeId, requestMeta(req));
+    return this.catalog.pushTypeMedicines(actor, clinicTypeId, requestMeta(req), dto.clinicId);
   }
 
   @Post('types/:clinicTypeId/import')

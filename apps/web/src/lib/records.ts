@@ -100,7 +100,12 @@ export type TimelineEvent = {
   data: Record<string, unknown>;
 };
 
-export type ClinicChoice = { id: string; name: string };
+export type ClinicChoice = {
+  id: string;
+  name: string;
+  clinicTypeId?: string | null;
+  clinicType?: { id: string; name: string } | null;
+};
 
 export type FormFieldType = 'text' | 'textarea' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect';
 export type FormField = {

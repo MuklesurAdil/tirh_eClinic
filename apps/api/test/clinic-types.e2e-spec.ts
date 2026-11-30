@@ -1,6 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { auth, createTestApp, defaultClinicTypeId, loginSuper, resetDatabase } from './harness';
+import {
+  auth,
+  createTestApp,
+  defaultClinicTypeId,
+  loginSuper,
+  prisma,
+  resetDatabase,
+  setupClinic,
+} from './harness';
 
 describe('clinic types', () => {
   let app: INestApplication;
@@ -26,12 +34,13 @@ describe('clinic types', () => {
     expect(listed.body.some((row: { name: string }) => row.name === 'Homoeopathy')).toBe(true);
     expect(listed.body.some((row: { name: string }) => row.name === 'Real Homoeopathy')).toBe(true);
 
+    const typeName = `Integrative Care ${Date.now()}`;
     const createdType = await request(server)
       .post('/clinic-types')
       .set(auth(superToken))
-      .send({ name: 'Integrative Care' });
+      .send({ name: typeName });
     expect(createdType.status).toBe(201);
-    expect(createdType.body.name).toBe('Integrative Care');
+    expect(createdType.body.name).toBe(typeName);
 
     const missingType = await request(server)
       .post('/clinics')
@@ -64,5 +73,28 @@ describe('clinic types', () => {
     expect(createdClinic.status).toBe(201);
     expect(createdClinic.body.clinic.clinicTypeId).toBe(clinicTypeId);
     expect(createdClinic.body.clinic.clinicType.name).toBeTruthy();
+  });
+
+  it('lets Super Admin hard-delete a clinic that has a medicine catalogue', async () => {
+    const superToken = await loginSuper(app);
+    const server = app.getHttpServer();
+    const clinic = await setupClinic(app, superToken, 'del-med');
+    const clinicTypeId = await defaultClinicTypeId(app);
+
+    await request(server)
+      .post(`/medicines/types/${clinicTypeId}`)
+      .set(auth(superToken))
+      .send({ name: 'Delete-me Arnica', potency: '30C' });
+    const pushed = await request(server)
+      .post(`/medicines/types/${clinicTypeId}/push`)
+      .set(auth(superToken))
+      .send({ clinicId: clinic.clinicId });
+    expect(pushed.status).toBe(201);
+    expect(pushed.body.created).toBeGreaterThanOrEqual(1);
+
+    const removed = await request(server).delete(`/clinics/${clinic.clinicId}`).set(auth(superToken));
+    expect(removed.status).toBe(204);
+    expect(await prisma(app).clinic.findUnique({ where: { id: clinic.clinicId } })).toBeNull();
+    expect(await prisma(app).clinicMedicine.count({ where: { clinicId: clinic.clinicId } })).toBe(0);
   });
 });

@@ -138,13 +138,35 @@ export class MedicineCatalogService {
     return { id, deleted: true };
   }
 
-  async pushTypeMedicines(actor: AuthenticatedUser, clinicTypeId: string, meta: RequestMeta) {
+  async pushTypeMedicines(
+    actor: AuthenticatedUser,
+    clinicTypeId: string,
+    meta: RequestMeta,
+    clinicId?: string,
+  ) {
     this.requireSuperAdmin(actor);
     await this.requireClinicType(clinicTypeId);
-    const [medicines, clinics] = await Promise.all([
-      this.prisma.typeMedicine.findMany({ where: { clinicTypeId, isActive: true } }),
-      this.prisma.clinic.findMany({ where: { clinicTypeId, isActive: true }, select: { id: true } }),
-    ]);
+    const medicines = await this.prisma.typeMedicine.findMany({ where: { clinicTypeId, isActive: true } });
+
+    let clinics: Array<{ id: string; name: string }>;
+    if (clinicId) {
+      const clinic = await this.prisma.clinic.findUnique({ where: { id: clinicId }, select: { id: true, name: true, clinicTypeId: true, isActive: true } });
+      if (!clinic || !clinic.isActive) {
+        throw new NotFoundException({ message: 'Clinic not found', code: 'CLINIC_NOT_FOUND' });
+      }
+      if (clinic.clinicTypeId !== clinicTypeId) {
+        throw new BadRequestException({
+          message: 'That clinic is not of the selected eClinic type',
+          code: 'CLINIC_TYPE_MISMATCH',
+        });
+      }
+      clinics = [{ id: clinic.id, name: clinic.name }];
+    } else {
+      clinics = await this.prisma.clinic.findMany({
+        where: { clinicTypeId, isActive: true },
+        select: { id: true, name: true },
+      });
+    }
 
     let created = 0;
     let updated = 0;
@@ -163,6 +185,7 @@ export class MedicineCatalogService {
           await this.prisma.clinicMedicine.update({
             where: { id: existing.id },
             data: {
+              name: medicine.name,
               dosage: medicine.dosage,
               notes: medicine.notes,
               isActive: true,
@@ -187,11 +210,19 @@ export class MedicineCatalogService {
       }
     }
 
-    meta.hint.action = 'TYPE_MEDICINE_PUSH';
+    meta.hint.action = clinicId ? 'TYPE_MEDICINE_PUSH_CLINIC' : 'TYPE_MEDICINE_PUSH';
     meta.hint.actorId = actor.id;
     meta.hint.entityType = 'ClinicType';
     meta.hint.entityId = clinicTypeId;
-    return { clinicTypeId, clinics: clinics.length, medicines: medicines.length, created, updated };
+    if (clinicId) meta.hint.clinicId = clinicId;
+    return {
+      clinicTypeId,
+      clinics: clinics.length,
+      clinicNames: clinics.map((clinic) => clinic.name),
+      medicines: medicines.length,
+      created,
+      updated,
+    };
   }
 
   async importTypeMedicines(actor: AuthenticatedUser, clinicTypeId: string, file: Upload | undefined, meta: RequestMeta) {

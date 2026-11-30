@@ -131,51 +131,66 @@ export class ClinicsService {
     meta.hint.clinicId = clinic.id;
 
     const memberIds = clinic.members.map((member) => member.userId);
+    const managerId = clinic.managerId;
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.consultationMessage.deleteMany({ where: { clinicId } });
-      await tx.attachment.updateMany({ where: { clinicId }, data: { consultationId: null } });
-      await tx.payment.deleteMany({ where: { clinicId } });
-      await tx.invoice.deleteMany({ where: { clinicId } });
-      await tx.prescription.deleteMany({ where: { clinicId } });
-      await tx.consultation.deleteMany({ where: { clinicId } });
-      await tx.caseFormSubmission.deleteMany({ where: { clinicId } });
-      await tx.caseFormTemplateVersion.deleteMany({ where: { template: { clinicId } } });
-      await tx.caseFormTemplate.deleteMany({ where: { clinicId } });
-      await tx.attachment.deleteMany({ where: { clinicId } });
-      await tx.vital.deleteMany({ where: { clinicId } });
-      await tx.allergy.deleteMany({ where: { clinicId } });
-      await tx.visit.deleteMany({ where: { clinicId } });
-      await tx.appointment.deleteMany({ where: { clinicId } });
-      await tx.queueToken.deleteMany({ where: { clinicId } });
-      await tx.doctorAvailability.deleteMany({ where: { clinicId } });
-      await tx.patientImportRow.deleteMany({ where: { import: { clinicId } } });
-      await tx.patientImport.deleteMany({ where: { clinicId } });
-      await tx.importedPatient.deleteMany({ where: { clinicId } });
-      await tx.clinicMedicine.deleteMany({ where: { clinicId } });
+    // Clinics with a full medicine catalogue (or other clinical history) can exceed Prisma's
+    // default 5s interactive-transaction timeout and fail mid-delete.
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.consultationMessage.deleteMany({ where: { clinicId } });
+        await tx.attachment.updateMany({ where: { clinicId }, data: { consultationId: null } });
+        await tx.payment.deleteMany({ where: { clinicId } });
+        await tx.invoice.deleteMany({ where: { clinicId } });
+        await tx.prescription.deleteMany({ where: { clinicId } });
+        await tx.consultation.deleteMany({ where: { clinicId } });
+        await tx.caseFormSubmission.deleteMany({ where: { clinicId } });
+        await tx.caseFormTemplateVersion.deleteMany({ where: { template: { clinicId } } });
+        await tx.caseFormTemplate.deleteMany({ where: { clinicId } });
+        await tx.attachment.deleteMany({ where: { clinicId } });
+        await tx.vital.deleteMany({ where: { clinicId } });
+        await tx.allergy.deleteMany({ where: { clinicId } });
+        await tx.visit.deleteMany({ where: { clinicId } });
+        await tx.appointment.deleteMany({ where: { clinicId } });
+        await tx.queueToken.deleteMany({ where: { clinicId } });
+        await tx.doctorAvailability.deleteMany({ where: { clinicId } });
+        await tx.patientImportRow.deleteMany({ where: { import: { clinicId } } });
+        await tx.patientImport.deleteMany({ where: { clinicId } });
+        await tx.importedPatient.deleteMany({ where: { clinicId } });
+        await tx.clinicMedicine.deleteMany({ where: { clinicId } });
 
-      await tx.clinic.update({
-        where: { id: clinicId },
-        data: { managerId: null, ownerId: null },
-      });
-      await tx.clinicMember.deleteMany({ where: { clinicId } });
-      await tx.clinic.delete({ where: { id: clinicId } });
-
-      for (const userId of memberIds) {
-        const remaining = await tx.clinicMember.count({ where: { userId } });
-        if (remaining > 0) continue;
-        const user = await tx.user.findUnique({
-          where: { id: userId },
-          include: { role: true, ownedClinics: { select: { id: true } } },
+        await tx.clinic.update({
+          where: { id: clinicId },
+          data: { managerId: null, ownerId: null },
         });
-        if (!user) continue;
-        if (user.role.name === 'DOCTOR' || user.ownedClinics.length > 0) continue;
-        if (user.role.name !== 'STAFF') continue;
-        await tx.session.deleteMany({ where: { userId } });
-        await tx.userPermission.deleteMany({ where: { userId } });
-        await tx.user.delete({ where: { id: userId } });
-      }
-    });
+        await tx.clinicMember.deleteMany({ where: { clinicId } });
+        await tx.clinic.delete({ where: { id: clinicId } });
+
+        // Do not hard-delete staff/manager users: audit_logs.actorId uses ON DELETE SET NULL,
+        // and the append-only trigger blocks that update. Deactivate and revoke sessions instead.
+        const cleanupIds = [...new Set([...memberIds, ...(managerId ? [managerId] : [])])];
+        for (const userId of cleanupIds) {
+          const remaining = await tx.clinicMember.count({ where: { userId } });
+          if (remaining > 0) continue;
+          const user = await tx.user.findUnique({
+            where: { id: userId },
+            include: { role: true, ownedClinics: { select: { id: true } } },
+          });
+          if (!user) continue;
+          if (user.role.name === 'DOCTOR' || user.ownedClinics.length > 0) continue;
+          if (user.role.name !== 'STAFF') continue;
+          await tx.session.deleteMany({ where: { userId } });
+          await tx.userPermission.updateMany({
+            where: { userId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          await tx.user.update({
+            where: { id: userId },
+            data: { isActive: false, isClinicManager: false },
+          });
+        }
+      },
+      { timeout: 120_000, maxWait: 20_000 },
+    );
   }
 
   async requestAccount(actor: AuthenticatedUser, clinicId: string, dto: CreateAccountRequestInput, meta: RequestMeta) {

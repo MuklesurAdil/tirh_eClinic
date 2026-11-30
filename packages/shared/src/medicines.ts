@@ -31,6 +31,12 @@ export const listMedicinesQuerySchema = z.object({
   q: z.string().trim().max(80).optional(),
 });
 
+export const pushMedicinesSchema = z.object({
+  /** When set, push only to this clinic. When omitted, push to every clinic of the type. */
+  clinicId: z.string().trim().min(1).optional(),
+});
+
 export type UpsertMedicineInput = z.infer<typeof upsertMedicineSchema>;
 export type UpdateMedicineInput = z.infer<typeof updateMedicineSchema>;
 export type ListMedicinesQuery = z.infer<typeof listMedicinesQuerySchema>;
+export type PushMedicinesInput = z.infer<typeof pushMedicinesSchema>;
